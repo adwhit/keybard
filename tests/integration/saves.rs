@@ -1,5 +1,5 @@
 use keybard::chord_keys::Inversion;
-use keybard::performance::{Hands, PlayMode};
+use keybard::performance::{Hands, PlayMode, Speed};
 use keybard::saves::{BarLabels, PlayerName, SaveFile, Saves, Settings};
 
 #[test]
@@ -7,6 +7,7 @@ fn settings_round_trip_through_their_file_format() {
     let settings = Settings {
         mode: PlayMode::Wait,
         hands: Hands::Left,
+        speed: Speed::new(0.85),
         sight_reading: true,
         metronome: true,
         labels: BarLabels::Names,
@@ -28,6 +29,12 @@ fn missing_or_garbled_settings_fall_back_to_defaults() {
     let partial = Settings::parse("mode=Listen\nhands=sideways\nnonsense\nmetronome=true\n");
     assert_eq!(partial.mode, PlayMode::Listen);
     assert_eq!(partial.hands, Hands::Both, "unknown value ignored");
+    assert_eq!(
+        Settings::parse("speed=fast").speed,
+        Speed::FULL,
+        "unreadable speed ignored"
+    );
+    assert_eq!(Settings::parse("speed=9").speed, Speed::MAX, "clamped");
     assert!(partial.metronome);
 }
 

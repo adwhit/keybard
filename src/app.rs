@@ -166,17 +166,22 @@ const HEADLESS_FRAME: Duration = Duration::from_micros(16_667);
 
 fn default_plugins(backend: &Backend, logging: Logging, title: &str) -> PluginGroupBuilder {
     let plugins = match backend {
-        Backend::Windowed => DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
+        Backend::Windowed => {
+            let mut window = Window {
                 title: format!("keybard — {title}"),
+                // The size to restore to when un-maximized.
                 resolution: WindowResolution::new(
                     layout::CANVAS_WIDTH as u32,
                     layout::CANVAS_HEIGHT as u32,
                 ),
                 ..default()
-            }),
-            ..default()
-        }),
+            };
+            window.set_maximized(true);
+            DefaultPlugins.set(WindowPlugin {
+                primary_window: Some(window),
+                ..default()
+            })
+        }
         Backend::Headless => DefaultPlugins
             .set(WindowPlugin {
                 primary_window: None,
@@ -216,6 +221,7 @@ pub fn build(options: Options) -> App {
     let mut performance = Performance::new(&options.song);
     performance.set_hands(settings.hands);
     let mut transport = Transport::new(settings.mode, options.song.tempo);
+    transport.speed = settings.speed;
     let profile = players::Profile {
         player: options.saves.current(),
         saves: options.saves.clone(),

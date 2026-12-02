@@ -3,9 +3,11 @@
 
 mod insights;
 mod score;
+mod speed;
 
 pub use insights::{Expression, Insights, LOUDNESS_LEAN, MOST_MISSED, Tendency};
 pub use score::{Grade, HIT_WINDOW, Heat, Score, Timing};
+pub use speed::Speed;
 
 use crate::dynamics::{self, Touch, Velocity};
 use crate::music::MidiNote;
@@ -322,7 +324,7 @@ impl Performance {
                 sums[index].1 += 1;
             });
         sums.into_iter()
-            .map(|(earned, count)| (count > 0).then(|| earned / count as f32))
+            .map(|(earned, count)| (count > 0).then_some(earned / count as f32))
             .collect()
     }
 
@@ -424,8 +426,14 @@ impl Performance {
             .map(|(id, _)| id)
     }
 
-    /// Judge a key press at `time`.
-    pub fn press(&mut self, song: &Song, pitch: MidiNote, time: Seconds) -> PressOutcome {
+    /// Judge a press at `time`, played at `speed` (which scales the points).
+    pub fn press(
+        &mut self,
+        song: &Song,
+        pitch: MidiNote,
+        time: Seconds,
+        speed: Speed,
+    ) -> PressOutcome {
         let candidate = song
             .iter()
             .filter(|(id, n)| {
@@ -451,7 +459,7 @@ impl Performance {
                 let timing = Timing::from_offset(offset).unwrap_or(Timing::Good);
                 self.statuses[id.0] = NoteStatus::Hit(timing);
                 self.offsets[id.0] = offset;
-                self.score.record_hit(timing);
+                self.score.record_hit(timing, speed);
                 PressOutcome::Hit(Judgement {
                     note: id,
                     timing,

@@ -252,7 +252,9 @@ fn judge_presses(
             }
             let judging = transport.mode.is_scored() && transport.state == PlayState::Playing;
             if judging {
-                let outcome = judge.0.press(&song.0, input.note, transport.time);
+                let outcome = judge
+                    .0
+                    .press(&song.0, input.note, transport.time, transport.speed);
                 debug!(note = %input.note, source = ?input.source, ?outcome, "judged press");
                 // Only a MIDI keyboard knows how hard the key went down.
                 if let (PressOutcome::Hit(judgement), InputSource::Midi) = (outcome, input.source) {

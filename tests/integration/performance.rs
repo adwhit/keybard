@@ -1,6 +1,6 @@
 use keybard::music::MidiNote;
 use keybard::performance::{
-    Grade, HIT_WINDOW, Hands, NoteStatus, Performance, PlayMode, PressOutcome, Score, Timing,
+    Grade, HIT_WINDOW, Hands, NoteStatus, Performance, PlayMode, PressOutcome, Score, Speed, Timing,
 };
 use keybard::song::{Hand, NoteId, Seconds, Song, Tempo, parse_voice};
 
@@ -63,7 +63,10 @@ fn wait_mode_stops_at_each_note_until_played() {
     let b = perf.advance(&song, PlayMode::Wait, a.time, Seconds(0.3));
     assert_eq!(b.time, Seconds(0.0), "still waiting");
 
-    assert_eq!(hit(perf.press(&song, n(60), b.time)).0, NoteId(0));
+    assert_eq!(
+        hit(perf.press(&song, n(60), b.time, Speed::FULL)).0,
+        NoteId(0)
+    );
     let c = perf.advance(&song, PlayMode::Wait, b.time, Seconds(1.5));
     assert_eq!(c.time, Seconds(1.0), "released, then gated at E4");
 }
@@ -75,7 +78,7 @@ fn wait_mode_grades_by_how_long_it_waited() {
     // Arrive exactly on time and press immediately: perfect.
     perf.advance(&song, PlayMode::Wait, Seconds(-0.5), Seconds(0.0));
     assert_eq!(
-        hit(perf.press(&song, n(60), Seconds(0.0))).1,
+        hit(perf.press(&song, n(60), Seconds(0.0), Speed::FULL)).1,
         Timing::Perfect
     );
     // Arrive at E4 but dawdle for a long time: still a hit, but only Good.
@@ -84,11 +87,14 @@ fn wait_mode_grades_by_how_long_it_waited() {
         .time;
     let t = perf.advance(&song, PlayMode::Wait, t, Seconds(3.0)).time;
     assert_eq!(t, Seconds(1.0));
-    let (id, timing) = hit(perf.press(&song, n(64), t));
+    let (id, timing) = hit(perf.press(&song, n(64), t, Speed::FULL));
     assert_eq!((id, timing), (NoteId(1), Timing::Good));
     // The stall doesn't leak into the next note.
     let t = perf.advance(&song, PlayMode::Wait, t, Seconds(2.0)).time;
-    assert_eq!(hit(perf.press(&song, n(67), t)).1, Timing::Perfect);
+    assert_eq!(
+        hit(perf.press(&song, n(67), t, Speed::FULL)).1,
+        Timing::Perfect
+    );
 }
 
 #[test]
@@ -98,12 +104,12 @@ fn wait_mode_waits_for_every_note_of_a_chord() {
     let t = perf
         .advance(&song, PlayMode::Wait, Seconds(-1.0), Seconds(0.5))
         .time;
-    perf.press(&song, n(60), t);
+    perf.press(&song, n(60), t, Speed::FULL);
     assert_eq!(
         perf.advance(&song, PlayMode::Wait, t, Seconds(0.5)).time,
         Seconds(0.0)
     );
-    perf.press(&song, n(64), t);
+    perf.press(&song, n(64), t, Speed::FULL);
     assert_eq!(
         perf.advance(&song, PlayMode::Wait, t, Seconds(0.5)).time,
         Seconds(0.5)
@@ -124,7 +130,11 @@ fn play_mode_misses_notes_after_the_window() {
     let a = perf.advance(&song, PlayMode::Play, Seconds(0.1), t);
     assert_eq!(a.missed, vec![NoteId(0)]);
     assert_eq!(perf.status(NoteId(0)), NoteStatus::Missed);
-    assert_eq!(perf.press(&song, n(60), t), PressOutcome::Wrong, "too late");
+    assert_eq!(
+        perf.press(&song, n(60), t, Speed::FULL),
+        PressOutcome::Wrong,
+        "too late"
+    );
     let score = perf.score();
     assert_eq!((score.missed, score.wrong), (1, 1));
 }
@@ -133,16 +143,25 @@ fn play_mode_misses_notes_after_the_window() {
 fn presses_are_judged_by_pitch_and_window() {
     let song = song();
     let mut perf = Performance::new(&song);
-    assert_eq!(perf.press(&song, n(62), Seconds(0.0)), PressOutcome::Wrong);
-    assert_eq!(perf.press(&song, n(64), Seconds(0.0)), PressOutcome::Wrong);
-    let judged = match perf.press(&song, n(64), Seconds(0.88)) {
+    assert_eq!(
+        perf.press(&song, n(62), Seconds(0.0), Speed::FULL),
+        PressOutcome::Wrong
+    );
+    assert_eq!(
+        perf.press(&song, n(64), Seconds(0.0), Speed::FULL),
+        PressOutcome::Wrong
+    );
+    let judged = match perf.press(&song, n(64), Seconds(0.88), Speed::FULL) {
         PressOutcome::Hit(j) => j,
         PressOutcome::Wrong => panic!("should hit"),
     };
     assert_eq!(judged.note, NoteId(1));
     assert_eq!(judged.timing, Timing::Great);
     assert!((judged.offset.0 + 0.12).abs() < 1e-5, "12ms early");
-    assert_eq!(perf.press(&song, n(64), Seconds(0.9)), PressOutcome::Wrong);
+    assert_eq!(
+        perf.press(&song, n(64), Seconds(0.9), Speed::FULL),
+        PressOutcome::Wrong
+    );
     assert_eq!(perf.status(NoteId(1)), NoteStatus::Hit(Timing::Great));
 }
 
@@ -151,7 +170,7 @@ fn combos_grow_multiply_points_and_break() {
     let song = song_from(&"C4 ".repeat(25));
     let mut perf = Performance::new(&song);
     (0..12).for_each(|i| {
-        hit(perf.press(&song, n(60), Seconds(i as f32)));
+        hit(perf.press(&song, n(60), Seconds(i as f32), Speed::FULL));
     });
     let score = perf.score().clone();
     assert_eq!((score.combo, score.max_combo, score.perfect), (12, 12, 12));
@@ -159,11 +178,11 @@ fn combos_grow_multiply_points_and_break() {
     assert_eq!(score.points, 9 * 300 + 3 * 600);
     assert_eq!(score.multiplier(), 2);
 
-    perf.press(&song, n(61), Seconds(12.0));
+    perf.press(&song, n(61), Seconds(12.0), Speed::FULL);
     assert_eq!(perf.score().combo, 0, "wrong notes break the combo");
     assert_eq!(perf.score().max_combo, 12);
 
-    hit(perf.press(&song, n(60), Seconds(12.0)));
+    hit(perf.press(&song, n(60), Seconds(12.0), Speed::FULL));
     perf.advance(&song, PlayMode::Play, Seconds(12.0), Seconds(13.5));
     assert_eq!(perf.score().combo, 0, "misses break the combo");
 }
@@ -202,7 +221,7 @@ fn accuracy_and_grades() {
 fn seeking_skips_unplayed_notes_and_rearms_later_ones() {
     let song = song();
     let mut perf = Performance::new(&song);
-    perf.press(&song, n(60), Seconds(0.0));
+    perf.press(&song, n(60), Seconds(0.0), Speed::FULL);
     perf.seek(&song, Seconds(1.5));
     assert_eq!(perf.status(NoteId(0)), NoteStatus::Hit(Timing::Perfect));
     assert_eq!(perf.status(NoteId(1)), NoteStatus::Skipped);
@@ -255,8 +274,11 @@ fn the_other_hand_plays_itself_in_wait_mode() {
     assert_eq!(perf.status(c3), NoteStatus::AutoPlayed);
 
     // Pressing the left-hand note is not a hit: it isn't yours.
-    assert_eq!(perf.press(&song, n(48), Seconds(0.0)), PressOutcome::Wrong);
-    hit(perf.press(&song, n(60), Seconds(0.0)));
+    assert_eq!(
+        perf.press(&song, n(48), Seconds(0.0), Speed::FULL),
+        PressOutcome::Wrong
+    );
+    hit(perf.press(&song, n(60), Seconds(0.0), Speed::FULL));
     let b = perf.advance(&song, PlayMode::Wait, Seconds(0.0), Seconds(0.7));
     assert_eq!(b.time, Seconds(0.7), "left hand never gates");
 }
@@ -314,9 +336,9 @@ fn per_bar_accuracy_scores_each_bar_separately() {
     )
     .unwrap();
     let mut perf = Performance::new(&song);
-    hit(perf.press(&song, n(60), Seconds(0.0)));
-    hit(perf.press(&song, n(62), Seconds(1.0)));
-    hit(perf.press(&song, n(64), Seconds(2.15))); // Good
+    hit(perf.press(&song, n(60), Seconds(0.0), Speed::FULL));
+    hit(perf.press(&song, n(62), Seconds(1.0), Speed::FULL));
+    hit(perf.press(&song, n(64), Seconds(2.15), Speed::FULL)); // Good
     perf.advance(&song, PlayMode::Play, Seconds(0.0), Seconds(3.5)); // F4 missed
     let bars = perf.bar_accuracy(&song);
     assert_eq!(bars.len(), 3);
@@ -334,9 +356,9 @@ fn insights_split_accuracy_by_hand_and_find_tendencies() {
     // Right: C4 E4 at 0s/1s; left: C3 G2 at 0s/1s.
     let song = two_hands();
     let mut perf = Performance::new(&song);
-    hit(perf.press(&song, n(60), Seconds(-0.04)));
-    hit(perf.press(&song, n(64), Seconds(0.96)));
-    hit(perf.press(&song, n(48), Seconds(-0.03)));
+    hit(perf.press(&song, n(60), Seconds(-0.04), Speed::FULL));
+    hit(perf.press(&song, n(64), Seconds(0.96), Speed::FULL));
+    hit(perf.press(&song, n(48), Seconds(-0.03), Speed::FULL));
     perf.advance(&song, PlayMode::Play, Seconds(-1.0), Seconds(3.0)); // G2 missed
     let insights = perf.insights(&song);
     assert_eq!(insights.right_accuracy, Some(1.0));
@@ -426,7 +448,7 @@ fn wrong_presses_point_at_the_nearest_expected_note() {
 fn wrong_notes_carry_the_suggestion() {
     let song = song_from("C4 E4");
     let mut perf = Performance::new(&song);
-    match perf.press(&song, n(62), Seconds(1.0)) {
+    match perf.press(&song, n(62), Seconds(1.0), Speed::FULL) {
         PressOutcome::Wrong => {}
         other => panic!("{other:?}"),
     }
@@ -449,12 +471,12 @@ fn perfect_bars_need_every_note_perfect() {
     .unwrap();
     let mut perf = Performance::new(&song);
     assert!(!perf.bar_is_perfect(&song, 0), "nothing played yet");
-    hit(perf.press(&song, n(60), Seconds(0.0)));
+    hit(perf.press(&song, n(60), Seconds(0.0), Speed::FULL));
     assert!(!perf.bar_is_perfect(&song, 0), "half the bar");
-    hit(perf.press(&song, n(62), Seconds(1.02)));
+    hit(perf.press(&song, n(62), Seconds(1.02), Speed::FULL));
     assert!(perf.bar_is_perfect(&song, 0));
-    hit(perf.press(&song, n(64), Seconds(2.0)));
-    hit(perf.press(&song, n(65), Seconds(3.1))); // Great, not Perfect
+    hit(perf.press(&song, n(64), Seconds(2.0), Speed::FULL));
+    hit(perf.press(&song, n(65), Seconds(3.1), Speed::FULL)); // Great, not Perfect
     assert!(!perf.bar_is_perfect(&song, 1));
     assert!(
         !perf.bar_is_perfect(&song, 7),
@@ -465,7 +487,7 @@ fn perfect_bars_need_every_note_perfect() {
 mod expression {
     use keybard::dynamics::Touch;
     use keybard::dynamics::Velocity;
-    use keybard::performance::{Expression, Insights, Performance};
+    use keybard::performance::{Expression, Insights, Performance, Speed};
     use keybard::song::Seconds;
 
     use super::{hit, n, song_from};
@@ -474,7 +496,7 @@ mod expression {
     fn needs_touch_sensitive_hits() {
         let song = song_from("!p C4 E4 G4");
         let mut perf = Performance::new(&song);
-        hit(perf.press(&song, n(60), Seconds(0.0)));
+        hit(perf.press(&song, n(60), Seconds(0.0), Speed::FULL));
         assert_eq!(perf.insights(&song).dynamics, None);
     }
 
@@ -486,7 +508,7 @@ mod expression {
         [(60, 0.0, 100), (64, 1.0, 104), (67, 2.0, 45)]
             .into_iter()
             .for_each(|(pitch, at, velocity)| {
-                let (id, _) = hit(perf.press(&song, n(pitch), Seconds(at)));
+                let (id, _) = hit(perf.press(&song, n(pitch), Seconds(at), Speed::FULL));
                 perf.touch(id, Velocity::new(velocity));
             });
         let dynamics = perf.insights(&song).dynamics.expect("touch recorded");
@@ -501,7 +523,7 @@ mod expression {
         [(60, 0.0, 64), (64, 1.0, 100)]
             .into_iter()
             .for_each(|(pitch, at, velocity)| {
-                let (id, _) = hit(perf.press(&song, n(pitch), Seconds(at)));
+                let (id, _) = hit(perf.press(&song, n(pitch), Seconds(at), Speed::FULL));
                 perf.touch(id, Velocity::new(velocity));
             });
         let dynamics = perf.insights(&song).dynamics.unwrap();
@@ -534,7 +556,7 @@ mod expression {
 }
 
 mod focus {
-    use keybard::performance::{NoteStatus, Performance, PlayMode, PressOutcome};
+    use keybard::performance::{NoteStatus, Performance, PlayMode, PressOutcome, Speed};
     use keybard::practice::LoopRegion;
     use keybard::song::{NoteId, Seconds};
 
@@ -559,7 +581,7 @@ mod focus {
         assert!(advance.missed.is_empty());
         assert!(!perf.is_players(&song, NoteId(0)));
         assert!(perf.is_players(&song, NoteId(1)));
-        hit(perf.press(&song, n(64), Seconds(1.0)));
+        hit(perf.press(&song, n(64), Seconds(1.0), Speed::FULL));
     }
 
     #[test]
@@ -567,7 +589,7 @@ mod focus {
         let (song, mut perf) = focused();
         assert!(!perf.is_players(&song, NoteId(3)));
         assert_eq!(
-            perf.press(&song, n(72), Seconds(3.0)),
+            perf.press(&song, n(72), Seconds(3.0), Speed::FULL),
             PressOutcome::Wrong,
             "the tail is not to be played"
         );
@@ -606,4 +628,33 @@ fn play_comes_first_and_is_the_default() {
     assert_eq!(PlayMode::Play.next(), PlayMode::Listen);
     assert_eq!(PlayMode::Listen.next(), PlayMode::Wait);
     assert_eq!(PlayMode::Wait.next(), PlayMode::Play);
+}
+
+#[test]
+fn points_scale_with_play_speed() {
+    let points_at = |speed: f32| {
+        let song = song();
+        let mut perf = Performance::new(&song);
+        hit(perf.press(&song, n(60), Seconds(0.0), Speed::new(speed)));
+        perf.score().points
+    };
+    assert_eq!(points_at(1.0), 300);
+    assert_eq!(points_at(0.5), 150);
+    assert_eq!(points_at(1.5), 450);
+    assert_eq!(Speed::new(0.75).points_label(), "x0.75");
+}
+
+#[test]
+fn speed_stays_within_bounds() {
+    assert_eq!(Speed::new(10.0), Speed::MAX);
+    assert_eq!(Speed::new(0.0), Speed::MIN);
+    assert_eq!(Speed::FULL.nudge(1.0).get(), 1.05);
+    assert_eq!(Speed::MAX.nudge(1.0), Speed::MAX);
+}
+
+#[test]
+fn speed_label_shows_the_points_multiplier_off_full_speed() {
+    assert_eq!(Speed::FULL.label(), "100%");
+    assert_eq!(Speed::new(0.75).label(), "75% · x0.75 pts");
+    assert_eq!(Speed::new(1.5).label(), "150% · x1.5 pts");
 }

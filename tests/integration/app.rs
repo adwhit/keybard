@@ -26,7 +26,7 @@ use keybard::app::{
 };
 use keybard::layout;
 use keybard::music::{KeyColor, MidiNote};
-use keybard::performance::{Hands, NoteStatus, PlayMode, Score, Timing};
+use keybard::performance::{Hands, NoteStatus, PlayMode, Score, Speed, Timing};
 use keybard::records::{RecordKey, Records, Submission};
 use keybard::saves::{SaveFile, Saves, Settings};
 use keybard::song::{Hand, NoteId, Seconds, Song, Tempo, parse_voice};

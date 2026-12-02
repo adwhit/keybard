@@ -114,7 +114,7 @@ fn chords_change_settings_while_paused() {
     play(&mut h, Control::Faster);
     assert!((h.transport().speed.get() - 0.95).abs() < 1e-5);
     assert!(
-        h.ui_texts().iter().any(|t| t == "95%"),
+        h.ui_texts().iter().any(|t| t == "95% · x0.95 pts"),
         "the panel shows the speed: {:?}",
         h.ui_texts()
     );

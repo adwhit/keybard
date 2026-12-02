@@ -288,6 +288,7 @@ impl Switch<'_> {
         self.practice.switch(profile.store(SaveFile::Practice));
         let settings = profile.saves.load_settings(&profile.player);
         self.transport.mode = settings.mode;
+        self.transport.speed = settings.speed;
         self.judge.0.set_hands(settings.hands);
         *self.view = if settings.sight_reading {
             View::SightReading
@@ -348,6 +349,7 @@ fn gather(
     Settings {
         mode: transport.mode,
         hands: judge.0.hands(),
+        speed: transport.speed,
         sight_reading: view == View::SightReading,
         metronome: metronome == Metronome::On,
         labels,

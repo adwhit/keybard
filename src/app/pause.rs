@@ -197,7 +197,7 @@ fn spawn_panel(mut commands: Commands, playlist: Res<Playlist>) {
                                 fonts::numbers(22.0),
                                 TextColor(palette::HUD_TEXT),
                                 Node {
-                                    min_width: Val::Px(70.0),
+                                    min_width: Val::Px(170.0),
                                     justify_content: JustifyContent::Center,
                                     ..default()
                                 },
@@ -242,7 +242,7 @@ fn show(
 }
 
 fn show_speed(transport: Res<Transport>, mut readout: Single<&mut Text, With<SpeedReadout>>) {
-    let wanted = format!("{:.0}%", transport.speed.get() * 100.0);
+    let wanted = transport.speed.label();
     if readout.0 != wanted {
         readout.0 = wanted;
     }

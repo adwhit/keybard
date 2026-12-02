@@ -233,7 +233,9 @@ bars as translucent ghosts. Bests are kept separately per hand setting.
 Each hit is graded by timing: **Perfect** (within 50ms, 300 points),
 **Great** (within 120ms, 200) or **Good** (within 200ms, 100). In Wait mode,
 time spent waiting counts as lateness. Every 10 hits in a row raise the
-multiplier, up to x4. A miss or a wrong note resets it.
+multiplier, up to x4. A miss or a wrong note resets it. Points also scale
+with play speed: at 75% each hit earns x0.75, at 150% x1.5. The speed chip and
+the pause panel show the multiplier whenever you are off full speed.
 
 While you play, the score shows the best to chase ("best 5000 | 2800 to go"),
 and "BEST BEATEN!" pops the moment you pass it.

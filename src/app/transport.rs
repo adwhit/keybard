@@ -9,7 +9,7 @@ use super::{ActiveSong, Feedback, Judge, Phase};
 use crate::dynamics::Velocity;
 use crate::layout;
 use crate::music::MidiNote;
-use crate::performance::PlayMode;
+use crate::performance::{PlayMode, Speed};
 use crate::song::{CountIn, Seconds, Tempo};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,28 +17,6 @@ pub enum PlayState {
     Playing,
     Paused,
     Finished,
-}
-
-/// Playback speed multiplier, kept within sensible bounds.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Speed(f32);
-
-impl Speed {
-    const MIN: f32 = 0.25;
-    const MAX: f32 = 2.0;
-    const STEP: f32 = 0.05;
-
-    pub fn new(value: f32) -> Self {
-        Self(value.clamp(Self::MIN, Self::MAX))
-    }
-
-    pub fn get(self) -> f32 {
-        self.0
-    }
-
-    fn nudge(self, steps: f32) -> Self {
-        Self((self.0 + steps * Self::STEP).clamp(Self::MIN, Self::MAX))
-    }
 }
 
 #[derive(Resource, Debug)]
@@ -75,7 +53,7 @@ impl Transport {
         Self {
             time: start,
             state: PlayState::Playing,
-            speed: Speed(1.0),
+            speed: Speed::FULL,
             mode,
             start,
         }

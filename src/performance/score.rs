@@ -1,5 +1,6 @@
 //! Timing tiers, combo/points bookkeeping and end-of-song grades.
 
+use super::Speed;
 use crate::song::Seconds;
 
 /// How far (either side) from a note's start a press still counts as a hit.
@@ -175,7 +176,7 @@ impl Score {
         self.judged() > 0 && self.missed == 0 && self.wrong == 0
     }
 
-    pub(super) fn record_hit(&mut self, timing: Timing) {
+    pub(super) fn record_hit(&mut self, timing: Timing, speed: Speed) {
         match timing {
             Timing::Perfect => self.perfect += 1,
             Timing::Great => self.great += 1,
@@ -183,7 +184,7 @@ impl Score {
         }
         self.combo += 1;
         self.max_combo = self.max_combo.max(self.combo);
-        self.points += timing.points() * self.multiplier();
+        self.points += speed.scale_points(timing.points() * self.multiplier());
     }
 
     pub(super) fn record_miss(&mut self) {

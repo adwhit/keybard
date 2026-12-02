@@ -7,10 +7,10 @@ use tracing::info;
 use super::controls::Control;
 use super::effects::popup;
 use super::results::LastResult;
-use super::transport::{PlayState, Speed, Transport, advance};
+use super::transport::{PlayState, Transport, advance};
 use super::{ActiveSong, Judge, Phase, palette};
 use crate::layout;
-use crate::performance::{Score, Timing};
+use crate::performance::{Score, Speed, Timing};
 use crate::practice::{DRILL_START_SPEED, LoopRegion, trainer_speed};
 use crate::song::{Seconds, Tempo};
 

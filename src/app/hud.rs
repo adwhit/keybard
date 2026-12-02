@@ -328,7 +328,7 @@ fn update_chips(
     let wanted: Vec<(String, Color)> = [
         Some((transport.mode.label().to_uppercase(), accent)),
         Some((capitalise(judge.0.hands().label()), plain)),
-        Some((format!("{:.0}%", transport.speed.get() * 100.0), plain)),
+        Some((transport.speed.label(), plain)),
         (*metronome == Metronome::On).then(|| ("Metronome".to_owned(), plain)),
         (*view == View::SightReading).then(|| ("Sight-reading".to_owned(), plain)),
         (*echo == MidiEcho::Mute).then(|| ("MIDI muted".to_owned(), plain)),

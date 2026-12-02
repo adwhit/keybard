@@ -62,6 +62,7 @@ fn saved_settings_take_effect_at_startup() {
     let settings = Settings {
         mode: PlayMode::Listen,
         hands: Hands::Right,
+        speed: Speed::new(0.8),
         sight_reading: true,
         metronome: true,
         labels: BarLabels::Off,
@@ -72,6 +73,7 @@ fn saved_settings_take_effect_at_startup() {
     let mut h = start(Saves::memory(), settings);
     assert_eq!(h.transport().mode, PlayMode::Listen);
     assert_eq!(h.world().resource::<Judge>().0.hands(), Hands::Right);
+    assert_eq!(h.transport().speed, Speed::new(0.8));
     assert_eq!(*h.world().resource::<View>(), View::SightReading);
     assert_eq!(*h.world().resource::<Metronome>(), Metronome::On);
     assert_eq!(*h.world().resource::<BarLabels>(), BarLabels::Off);

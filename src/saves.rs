@@ -14,7 +14,7 @@ use tracing::{info, warn};
 
 use crate::chord_keys::Inversion;
 use crate::error::Error;
-use crate::performance::{Hands, PlayMode};
+use crate::performance::{Hands, PlayMode, Speed};
 
 const MAX_NAME: usize = 20;
 const FIRST_PLAYER: &str = "Player 1";
@@ -96,6 +96,7 @@ impl BarLabels {
 pub struct Settings {
     pub mode: PlayMode,
     pub hands: Hands,
+    pub speed: Speed,
     pub sight_reading: bool,
     pub metronome: bool,
     pub labels: BarLabels,
@@ -126,6 +127,7 @@ impl Settings {
         [
             format!("mode={}", self.mode.label()),
             format!("hands={}", self.hands.label()),
+            format!("speed={}", self.speed.get()),
             format!("sight_reading={}", self.sight_reading),
             format!("metronome={}", self.metronome),
             format!("labels={}", self.labels.key()),
@@ -154,6 +156,11 @@ impl Settings {
                     "hands" => {
                         if let Some(h) = Hands::ALL.into_iter().find(|h| h.label() == value) {
                             s.hands = h;
+                        }
+                    }
+                    "speed" => {
+                        if let Ok(speed) = value.parse::<f32>() {
+                            s.speed = Speed::new(speed);
                         }
                     }
                     "labels" => {
