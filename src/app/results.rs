@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use tracing::{info, warn};
 
 use super::controls::Control;
+use super::settings_panel::{LoopButton, spawn_settings};
 use super::transport::{PlayState, Transport};
 use super::widgets::button;
 use super::{ActiveSong, Judge, Phase, palette};
@@ -76,6 +77,40 @@ pub struct BarCell(pub usize);
 #[derive(Component)]
 pub struct ResultsCard;
 
+/// The settings beside the results, shown by the card's Settings button.
+#[derive(Component)]
+pub struct SettingsColumn;
+
+/// Whether the results card shows its settings.
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ResultsSettings {
+    #[default]
+    Hidden,
+    Shown,
+}
+
+impl ResultsSettings {
+    pub fn is_shown(self) -> bool {
+        self == Self::Shown
+    }
+
+    /// The card's left and right inset: wider to fit the settings beside.
+    fn inset(self) -> Val {
+        match self {
+            Self::Hidden => Val::Percent(25.0),
+            Self::Shown => Val::Percent(4.0),
+        }
+    }
+
+    /// Out of the layout and, so their chords can't press them, hidden.
+    fn display(self) -> (Display, Visibility) {
+        match self {
+            Self::Hidden => (Display::None, Visibility::Hidden),
+            Self::Shown => (Display::Flex, Visibility::Inherited),
+        }
+    }
+}
+
 /// Shown when a song finishes in Listen mode (nothing to score), so it
 /// doesn't just stop: what to do next.
 #[derive(Component)]
@@ -120,11 +155,21 @@ pub fn plugin(bests: RecordStore, achievements: RecordStore) -> impl Fn(&mut App
     move |app: &mut App| {
         app.insert_resource(Unlocked::open(achievements.clone()))
             .insert_resource(Bests::open(bests.clone()))
+            .init_resource::<ResultsSettings>()
             .add_systems(Startup, spawn_gallery)
-            .add_systems(Update, toggle_gallery.in_set(Phase::Input))
             .add_systems(
                 Update,
-                (record_finish, show_card, show_end_card, refresh_gallery)
+                (toggle_gallery, toggle_settings).in_set(Phase::Input),
+            )
+            .add_systems(
+                Update,
+                (
+                    record_finish,
+                    show_card,
+                    lay_out_settings,
+                    show_end_card,
+                    refresh_gallery,
+                )
                     .chain()
                     .in_set(Phase::Present),
             );
@@ -252,6 +297,45 @@ fn toggle_gallery(
         });
 }
 
+fn toggle_settings(mut controls: MessageReader<Control>, mut settings: ResMut<ResultsSettings>) {
+    controls
+        .read()
+        .filter(|c| **c == Control::ToggleSettings)
+        .for_each(|_| {
+            *settings = match *settings {
+                ResultsSettings::Hidden => ResultsSettings::Shown,
+                ResultsSettings::Shown => ResultsSettings::Hidden,
+            };
+            info!(settings = ?*settings, "toggled results settings");
+        });
+}
+
+/// The settings column, not the card around it.
+type SettingsOnly = (With<SettingsColumn>, Without<ResultsCard>);
+
+/// Widen the card and show the settings column, or put them away.
+fn lay_out_settings(
+    settings: Res<ResultsSettings>,
+    mut cards: Query<&mut Node, (With<ResultsCard>, Without<SettingsColumn>)>,
+    mut columns: Query<(&mut Node, &mut Visibility), SettingsOnly>,
+) {
+    let inset = settings.inset();
+    cards
+        .iter_mut()
+        .filter(|card| card.left != inset || card.right != inset)
+        .for_each(|mut card| {
+            card.left = inset;
+            card.right = inset;
+        });
+    let (display, visibility) = settings.display();
+    columns.iter_mut().for_each(|(mut column, mut shown)| {
+        if column.display != display {
+            column.display = display;
+        }
+        shown.set_if_neq(visibility);
+    });
+}
+
 fn refresh_gallery(
     unlocked: Res<Unlocked>,
     mut gallery: Single<(&mut Text, &Visibility), With<AchievementGallery>>,
@@ -265,6 +349,7 @@ fn refresh_gallery(
     }
 }
 
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 fn show_card(
     mut commands: Commands,
     result: Option<Res<LastResult>>,
@@ -273,6 +358,7 @@ fn show_card(
     practice: Res<Practice>,
     unlocked: Res<Unlocked>,
     playlist: Res<Playlist>,
+    mut settings: ResMut<ResultsSettings>,
 ) {
     let Some(result) = result else {
         cards.iter().for_each(|e| commands.entity(e).despawn());
@@ -280,6 +366,8 @@ fn show_card(
     };
     if result.is_added() && transport.state == PlayState::Finished {
         cards.iter().for_each(|e| commands.entity(e).despawn());
+        // Each new card starts with its settings put away.
+        settings.set_if_neq(ResultsSettings::Hidden);
         spawn_card(
             &mut commands,
             &result,
@@ -296,8 +384,11 @@ fn show_end_card(
     transport: Res<Transport>,
     song: Res<ActiveSong>,
     playlist: Res<Playlist>,
+    result: Option<Res<LastResult>>,
 ) {
-    let wanted = transport.state == PlayState::Finished && !transport.mode.is_scored();
+    // A scored finish has the results card instead, even if the mode has
+    // since been changed from its settings.
+    let wanted = transport.state == PlayState::Finished && result.is_none();
     match (wanted, cards.is_empty()) {
         (true, true) => {
             commands
@@ -369,6 +460,75 @@ fn spawn_card(
     unlocked: &Unlocked,
     has_next_song: bool,
 ) {
+    let grade_color = result
+        .score
+        .grade()
+        .map_or(palette::HUD_DIM, palette::grade);
+    commands
+        .spawn((
+            SongScoped,
+            ResultsCard,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(25.0),
+                right: Val::Percent(25.0),
+                // Near the top: the notation above is empty once the song ends.
+                top: Val::Percent(3.0),
+                padding: UiRect::all(Val::Px(16.0)),
+                flex_direction: FlexDirection::Row,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Start,
+                column_gap: Val::Px(28.0),
+                border: UiRect::all(Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(palette::BACKGROUND),
+            BorderColor::all(grade_color),
+            GlobalZIndex(10),
+        ))
+        .with_children(|card| {
+            card.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(6.0),
+                // Gives way to the settings: its buttons wrap instead.
+                flex_shrink: 1.0,
+                min_width: Val::Px(0.0),
+                ..default()
+            })
+            .with_children(|column| {
+                spawn_results(column, result, practice, unlocked, has_next_song)
+            });
+            card.spawn((
+                SettingsColumn,
+                Visibility::Hidden,
+                Node {
+                    display: Display::None,
+                    flex_direction: FlexDirection::Column,
+                    flex_shrink: 0.0,
+                    align_items: AlignItems::Start,
+                    row_gap: Val::Px(14.0),
+                    padding: UiRect::left(Val::Px(28.0)),
+                    border: UiRect::left(Val::Px(1.0)),
+                    ..default()
+                },
+                BorderColor::all(palette::BUTTON_BORDER),
+            ))
+            .with_children(|column| {
+                column.spawn(text("SETTINGS", 20.0, palette::timing(Timing::Perfect)));
+                spawn_settings(column, LoopButton::Omitted);
+            });
+        });
+}
+
+/// The grade, score and advice: the card's main column.
+fn spawn_results(
+    card: &mut ChildSpawnerCommands,
+    result: &LastResult,
+    practice: &Practice,
+    unlocked: &Unlocked,
+    has_next_song: bool,
+) {
     let score = &result.score;
     let grade = score.grade();
     let (grade_label, grade_color) =
@@ -399,134 +559,114 @@ fn spawn_card(
         ])
         .collect::<Vec<_>>()
         .join("   ");
-
-    commands
-        .spawn((
-            SongScoped,
-            ResultsCard,
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Percent(25.0),
-                right: Val::Percent(25.0),
-                // Near the top: the notation above is empty once the song ends.
-                top: Val::Percent(3.0),
-                padding: UiRect::all(Val::Px(16.0)),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: Val::Px(6.0),
-                border: UiRect::all(Val::Px(2.0)),
-                ..default()
-            },
-            BackgroundColor(palette::BACKGROUND),
-            BorderColor::all(grade_color),
-            GlobalZIndex(10),
-        ))
-        .with_children(|card| {
-            card.spawn(text(grade_label, 96.0, grade_color));
-            card.spawn(text(full_combo, 18.0, palette::timing(Timing::Perfect)));
-            match result.challenge {
-                ChallengeOutcome::Completed { streak } => {
-                    card.spawn(text("DAILY CHALLENGE COMPLETE!", 18.0, palette::FIRE));
-                    if streak > 1 {
-                        card.spawn(text(
-                            format!("{streak}-day challenge streak"),
-                            14.0,
-                            palette::FIRE,
-                        ));
-                    }
-                }
-                ChallengeOutcome::AlreadyDone => {
-                    card.spawn(text(
-                        "Daily challenge already done today",
-                        13.0,
-                        palette::HUD_DIM,
-                    ));
-                }
-                ChallengeOutcome::NotMet => {}
-            }
-            card.spawn(text(format!("{}", score.points), 36.0, palette::HUD_TEXT));
-            card.spawn(text(banner, 18.0, palette::timing(Timing::Great)));
-            card.spawn(text(
-                format!("{accuracy}  ·  max combo {}", score.max_combo),
-                15.0,
-                palette::HUD_TEXT,
-            ));
-            card.spawn(text(tiers, 13.0, palette::HUD_DIM));
-            card.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(2.0),
-                margin: UiRect::vertical(Val::Px(4.0)),
-                ..default()
-            })
-            .with_children(|strip| {
-                result.bars.iter().enumerate().for_each(|(i, accuracy)| {
-                    strip.spawn((
-                        BarCell(i),
-                        Node {
-                            width: Val::Px(10.0),
-                            height: Val::Px(14.0),
-                            ..default()
-                        },
-                        BackgroundColor(palette::bar_accuracy(*accuracy)),
-                    ));
-                });
-            });
-            let advice = match result.weakest {
-                Some(first) => format!(
-                    "Weakest: bars {first}-{}  ·  F3 to drill them",
-                    first + u32::from(LOOP_BARS) - 1
-                ),
-                None => "Every bar perfect!".to_owned(),
-            };
-            card.spawn(text(advice, 14.0, palette::HUD_TEXT));
-            result.insights.summary().into_iter().for_each(|line| {
-                card.spawn(text(line, 13.0, palette::timing(Timing::Great)));
-            });
-            card.spawn(text(
-                format!(
-                    "{} · {} min practised today",
-                    practice.streak_label(),
-                    practice.minutes_today()
-                ),
-                13.0,
-                palette::FIRE,
-            ));
-            result.new_achievements.iter().for_each(|a| {
+    card.spawn(text(grade_label, 96.0, grade_color));
+    card.spawn(text(full_combo, 18.0, palette::timing(Timing::Perfect)));
+    match result.challenge {
+        ChallengeOutcome::Completed { streak } => {
+            card.spawn(text("DAILY CHALLENGE COMPLETE!", 18.0, palette::FIRE));
+            if streak > 1 {
                 card.spawn(text(
-                    format!("UNLOCKED  {}  -  {}", a.title(), a.description()),
+                    format!("{streak}-day challenge streak"),
                     14.0,
-                    palette::timing(Timing::Perfect),
+                    palette::FIRE,
                 ));
-            });
+            }
+        }
+        ChallengeOutcome::AlreadyDone => {
             card.spawn(text(
-                format!(
-                    "Achievements {}/{}",
-                    unlocked.achievements.count(),
-                    Achievement::ALL.len()
-                ),
-                12.0,
+                "Daily challenge already done today",
+                13.0,
                 palette::HUD_DIM,
             ));
-            card.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(10.0),
-                margin: UiRect::top(Val::Px(8.0)),
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn(button(Control::TogglePlay, "Play again", 16.0));
-                if result.weakest.is_some() {
-                    row.spawn(button(Control::ToggleLoop, "Drill weakest bars", 16.0));
-                }
-                if has_next_song {
-                    row.spawn(button(Control::NextSong, "Next song", 16.0));
-                }
-                row.spawn(button(Control::OpenMenu, "Start screen", 16.0));
-            });
-            card.spawn(text(
-                "Play a button's chord to press it | Space plays again | Esc start screen",
-                12.0,
-                palette::HUD_DIM,
+        }
+        ChallengeOutcome::NotMet => {}
+    }
+    card.spawn(text(format!("{}", score.points), 36.0, palette::HUD_TEXT));
+    card.spawn(text(banner, 18.0, palette::timing(Timing::Great)));
+    card.spawn(text(
+        format!("{accuracy}  ·  max combo {}", score.max_combo),
+        15.0,
+        palette::HUD_TEXT,
+    ));
+    card.spawn(text(tiers, 13.0, palette::HUD_DIM));
+    card.spawn(Node {
+        flex_direction: FlexDirection::Row,
+        column_gap: Val::Px(2.0),
+        margin: UiRect::vertical(Val::Px(4.0)),
+        ..default()
+    })
+    .with_children(|strip| {
+        result.bars.iter().enumerate().for_each(|(i, accuracy)| {
+            strip.spawn((
+                BarCell(i),
+                Node {
+                    width: Val::Px(10.0),
+                    height: Val::Px(14.0),
+                    ..default()
+                },
+                BackgroundColor(palette::bar_accuracy(*accuracy)),
             ));
         });
+    });
+    let advice = match result.weakest {
+        Some(first) => format!(
+            "Weakest: bars {first}-{}  ·  F3 to drill them",
+            first + u32::from(LOOP_BARS) - 1
+        ),
+        None => "Every bar perfect!".to_owned(),
+    };
+    card.spawn(text(advice, 14.0, palette::HUD_TEXT));
+    result.insights.summary().into_iter().for_each(|line| {
+        card.spawn(text(line, 13.0, palette::timing(Timing::Great)));
+    });
+    card.spawn(text(
+        format!(
+            "{} · {} min practised today",
+            practice.streak_label(),
+            practice.minutes_today()
+        ),
+        13.0,
+        palette::FIRE,
+    ));
+    result.new_achievements.iter().for_each(|a| {
+        card.spawn(text(
+            format!("UNLOCKED  {}  -  {}", a.title(), a.description()),
+            14.0,
+            palette::timing(Timing::Perfect),
+        ));
+    });
+    card.spawn(text(
+        format!(
+            "Achievements {}/{}",
+            unlocked.achievements.count(),
+            Achievement::ALL.len()
+        ),
+        12.0,
+        palette::HUD_DIM,
+    ));
+    card.spawn(Node {
+        flex_direction: FlexDirection::Row,
+        flex_wrap: FlexWrap::Wrap,
+        justify_content: JustifyContent::Center,
+        column_gap: Val::Px(10.0),
+        row_gap: Val::Px(12.0),
+        margin: UiRect::top(Val::Px(8.0)),
+        ..default()
+    })
+    .with_children(|row| {
+        row.spawn(button(Control::TogglePlay, "Play again", 16.0));
+        if result.weakest.is_some() {
+            row.spawn(button(Control::ToggleLoop, "Drill weakest bars", 16.0));
+        }
+        if has_next_song {
+            row.spawn(button(Control::NextSong, "Next song", 16.0));
+        }
+        row.spawn(button(Control::OpenMenu, "Start screen", 16.0));
+        row.spawn(button(Control::ToggleSettings, "Settings", 16.0));
+    });
+    card.spawn(text(
+        "Play a button's chord to press it | Space plays again | Esc start screen",
+        12.0,
+        palette::HUD_DIM,
+    ));
 }

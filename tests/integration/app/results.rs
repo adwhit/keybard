@@ -1,0 +1,145 @@
+//! The results card's Settings button: the pause panel's settings beside
+//! the results, ready for the next run.
+
+use super::*;
+use keybard::app::results::{ResultsSettings, SettingsColumn};
+use keybard::app::transport::Metronome;
+
+/// A run of `song()` played to the end by the autopilot, results showing.
+fn finished() -> Harness {
+    let mut h = Harness::with(song(), PlayMode::Play, Player::Autopilot, Saves::memory());
+    h.run_until(4.4);
+    h.frames(30);
+    assert_eq!(h.transport().state, PlayState::Finished);
+    assert_eq!(h.count::<ResultsCard>(), 1);
+    h
+}
+
+/// Play `control`'s chord from middle C up, then let go.
+fn play(h: &mut Harness, control: Control) {
+    let pitches: Vec<u8> = control
+        .chord()
+        .unwrap_or_else(|| panic!("{control:?} has a chord"))
+        .pitch_classes()
+        .iter()
+        .map(|pc| 60 + pc.semitone())
+        .collect();
+    pitches.iter().for_each(|p| h.midi(*p, KeyEdge::Down));
+    h.frames(2);
+    pitches.iter().for_each(|p| h.midi(*p, KeyEdge::Up));
+    h.frames(2);
+}
+
+const SETTINGS: [Control; 11] = [
+    Control::Slower,
+    Control::Faster,
+    Control::SetMode(PlayMode::Play),
+    Control::SetMode(PlayMode::Listen),
+    Control::SetMode(PlayMode::Wait),
+    Control::SetHands(Hands::Both),
+    Control::SetHands(Hands::Right),
+    Control::SetHands(Hands::Left),
+    Control::ToggleMetronome,
+    Control::ToggleSightReading,
+    Control::ToggleMidiEcho,
+];
+
+#[test]
+fn settings_open_and_close_beside_the_results() {
+    let mut h = finished();
+    assert!(h.has_button(Control::ToggleSettings));
+    SETTINGS
+        .into_iter()
+        .for_each(|c| assert!(!h.has_button(c), "{c:?} hidden at first"));
+
+    h.click(Control::ToggleSettings);
+    h.frames(2);
+    assert_eq!(
+        *h.world().resource::<ResultsSettings>(),
+        ResultsSettings::Shown
+    );
+    SETTINGS
+        .into_iter()
+        .for_each(|c| assert!(h.has_button(c), "{c:?} shown"));
+    let mut q = h.world().query_filtered::<&Node, With<SettingsColumn>>();
+    assert_eq!(q.single(h.app.world()).unwrap().display, Display::Flex);
+
+    h.click(Control::ToggleSettings);
+    h.frames(2);
+    SETTINGS
+        .into_iter()
+        .for_each(|c| assert!(!h.has_button(c), "{c:?} hidden again"));
+}
+
+#[test]
+fn hidden_settings_ignore_their_chords() {
+    let mut h = finished();
+    play(&mut h, Control::ToggleMetronome);
+    assert_eq!(*h.world().resource::<Metronome>(), Metronome::Off);
+}
+
+#[test]
+fn the_settings_open_from_the_piano_and_every_button_has_its_own_chord() {
+    let mut h = finished();
+    play(&mut h, Control::ToggleSettings);
+    assert!(
+        h.has_button(Control::ToggleMetronome),
+        "B major opened them"
+    );
+    play(&mut h, Control::ToggleMetronome);
+    assert_eq!(*h.world().resource::<Metronome>(), Metronome::On);
+
+    let mut q = h.world().query::<(&ControlButton, &InheritedVisibility)>();
+    let mut chords: Vec<String> = q
+        .iter(h.app.world())
+        .filter(|(_, v)| v.get())
+        .map(|(b, _)| {
+            b.0.chord()
+                .unwrap_or_else(|| panic!("{:?} needs a chord", b.0))
+                .label()
+        })
+        .collect();
+    let all = chords.len();
+    assert!(all >= 15, "{chords:?}");
+    chords.sort();
+    chords.dedup();
+    assert_eq!(chords.len(), all, "no two share a chord");
+}
+
+#[test]
+fn changes_wait_for_play_again() {
+    let mut h = finished();
+    h.click(Control::ToggleSettings);
+    h.click(Control::SetMode(PlayMode::Wait));
+    h.click(Control::SetHands(Hands::Left));
+    h.click(Control::Slower);
+    h.frames(2);
+    assert_eq!(h.transport().state, PlayState::Finished, "no restart yet");
+    assert_eq!(h.count::<ResultsCard>(), 1, "results stay up");
+    assert!(
+        h.ui_texts().iter().any(|t| t == "95% · x0.95 pts"),
+        "the speed readout updates: {:?}",
+        h.ui_texts()
+    );
+
+    h.click(Control::TogglePlay);
+    assert_eq!(h.transport().state, PlayState::Playing);
+    assert_eq!(h.transport().mode, PlayMode::Wait);
+    assert_eq!(h.world().resource::<Judge>().0.hands(), Hands::Left);
+    assert_eq!(h.transport().speed, Speed::new(0.95));
+}
+
+#[test]
+fn the_next_results_start_with_settings_put_away() {
+    let mut h = finished();
+    h.click(Control::ToggleSettings);
+    h.click(Control::TogglePlay);
+    h.run_until(4.4);
+    h.frames(30);
+    assert_eq!(h.count::<ResultsCard>(), 1);
+    assert_eq!(
+        *h.world().resource::<ResultsSettings>(),
+        ResultsSettings::Hidden
+    );
+    assert!(!h.has_button(Control::ToggleMetronome));
+}

@@ -34,6 +34,8 @@ pub enum Control {
     ToggleAchievements,
     ToggleSightReading,
     CycleLabels,
+    /// Show or hide the settings on the results card.
+    ToggleSettings,
     PreviousSong,
     NextSong,
     SelectSong(usize),
@@ -87,6 +89,7 @@ impl Control {
             | Self::OpenPlayers
             | Self::NewPlayer
             | Self::OpenMenu
+            | Self::ToggleSettings
             | Self::Quit => return None,
         })
     }
@@ -120,6 +123,8 @@ impl Control {
             Self::ToggleMidiEcho => ChordKey::major(P::FSharp),
             Self::OpenChordBook => ChordKey::major(P::G),
             Self::OpenPlayers => ChordKey::major(P::B),
+            // On the results card, never shown with the start screen.
+            Self::ToggleSettings => ChordKey::major(P::B),
             // The chord book: chords no page (and no flash card) is.
             Self::SeekBack => ChordKey::sus4(P::G),
             Self::SeekForward => ChordKey::sus4(P::C),
@@ -165,7 +170,7 @@ impl Control {
     }
 
     /// Every command without a parameter.
-    const PLAIN: [Self; 24] = [
+    const PLAIN: [Self; 25] = [
         Self::TogglePlay,
         Self::Restart,
         Self::SeekBack,
@@ -182,6 +187,7 @@ impl Control {
         Self::OpenChordBook,
         Self::StartDrill,
         Self::CycleLabels,
+        Self::ToggleSettings,
         Self::PreviousSong,
         Self::NextSong,
         Self::StartSong,

@@ -246,6 +246,9 @@ strip of cells shows each bar's accuracy from red to green, and the card names
 your weakest 4-bar stretch: press F3 there to start drilling it in a loop.
 Coaching lines underneath give accuracy for each hand, your timing tendency
 ("You rush: hits average 34 ms early") and the notes you missed most.
+**Settings** (B major) opens the pause panel's speed, mode, hands and option
+buttons beside the results, so you can change them before **Play again**.
+Picking a mode there waits for Play again rather than restarting at once.
 Bests are saved per player (see Players below).
 Headless and snapshot runs never touch your bests.
 

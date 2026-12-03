@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use super::controls::{Control, ControlButton};
 use super::falling::View;
 use super::input::MidiEcho;
+use super::results::ResultsSettings;
 use super::section::SectionLoop;
 use super::songs::Playlist;
 use super::transport::{Metronome, Transport};
@@ -132,6 +133,7 @@ struct Settings {
     metronome: bool,
     midi_muted: bool,
     looping: bool,
+    results_settings: bool,
 }
 
 impl Settings {
@@ -144,6 +146,7 @@ impl Settings {
             Control::ToggleMetronome => self.metronome,
             Control::ToggleMidiEcho => self.midi_muted,
             Control::ToggleLoop => self.looping,
+            Control::ToggleSettings => self.results_settings,
             // The main action always stands out.
             Control::StartSong => true,
             _ => false,
@@ -171,6 +174,7 @@ fn style_buttons(
     metronome: Res<Metronome>,
     echo: Res<MidiEcho>,
     section: Res<SectionLoop>,
+    results_settings: Res<ResultsSettings>,
 ) {
     let settings = Settings {
         mode: transport.mode,
@@ -180,6 +184,7 @@ fn style_buttons(
         metronome: *metronome == Metronome::On,
         midi_muted: *echo == MidiEcho::Mute,
         looping: section.0.is_some(),
+        results_settings: results_settings.is_shown(),
     };
     buttons
         .iter_mut()

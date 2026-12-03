@@ -16,13 +16,14 @@ use tracing::info;
 use super::controls::Control;
 use super::input::{KeyEdge, NoteInput};
 use super::menu::Screen;
+use super::settings_panel::{LoopButton, row, spawn_settings};
 use super::songs::Playlist;
 use super::transport::{PlayState, Transport};
-use super::widgets::{button, capitalise, panel_title, section_label};
+use super::widgets::{button, panel_title};
 use super::{Judge, Phase, fonts, palette};
 use crate::chord_keys::pause_cluster;
 use crate::music::MidiNote;
-use crate::performance::{Hands, Performance, PlayMode, Timing};
+use crate::performance::{Performance, Timing};
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<PauseHand>()
@@ -33,7 +34,7 @@ pub fn plugin(app: &mut App) {
                 .before(super::transport::controls),
         )
         .add_systems(Startup, spawn_panel)
-        .add_systems(Update, (show, show_speed).in_set(Phase::Present));
+        .add_systems(Update, show.in_set(Phase::Present));
 }
 
 /// Keys held for the pause cluster, with the judge as it stood before each
@@ -103,45 +104,12 @@ fn pause_by_cluster(
 #[derive(Component, Debug)]
 pub struct PausePanel;
 
-/// The speed, between the Slower and Faster buttons.
-#[derive(Component, Debug)]
-struct SpeedReadout;
-
 /// How to get going again.
 const HINT: &str =
     "Hold three neighbouring keys (C C# D) again to carry on, or play a button's chord";
 
-fn row(children: impl Bundle) -> impl Bundle {
-    (
-        Node {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(8.0),
-            ..default()
-        },
-        children,
-    )
-}
-
-/// A labelled row of buttons: "MODE  [Play] [Listen] [Wait]".
-fn section(label: &str, buttons: impl Bundle) -> impl Bundle {
-    row((Children::spawn((
-        Spawn(section_label(label)),
-        Spawn((
-            Node {
-                flex_direction: FlexDirection::Row,
-                column_gap: Val::Px(8.0),
-                ..default()
-            },
-            buttons,
-        )),
-    )),))
-}
-
 fn spawn_panel(mut commands: Commands, playlist: Res<Playlist>) {
     let several_songs = playlist.entries().len() > 1;
-    let modes = PlayMode::ALL.map(|m| button(Control::SetMode(m), capitalise(m.label()), 15.0));
-    let hands = Hands::ALL.map(|h| button(Control::SetHands(h), capitalise(h.label()), 15.0));
     commands
         .spawn((
             PausePanel,
@@ -187,43 +155,7 @@ fn spawn_panel(mut commands: Commands, playlist: Res<Playlist>) {
                         }
                         actions.spawn(button(Control::OpenMenu, "Start screen", 16.0));
                     });
-                    card.spawn(section(
-                        "SPEED",
-                        Children::spawn((
-                            Spawn(button(Control::Slower, "Slower", 15.0)),
-                            Spawn((
-                                SpeedReadout,
-                                Text::new("100%"),
-                                fonts::numbers(22.0),
-                                TextColor(palette::HUD_TEXT),
-                                Node {
-                                    min_width: Val::Px(170.0),
-                                    justify_content: JustifyContent::Center,
-                                    ..default()
-                                },
-                                TextLayout::justify(Justify::Center),
-                            )),
-                            Spawn(button(Control::Faster, "Faster", 15.0)),
-                        )),
-                    ));
-                    card.spawn(section(
-                        "MODE",
-                        Children::spawn(SpawnIter(modes.into_iter())),
-                    ));
-                    card.spawn(section(
-                        "HANDS",
-                        Children::spawn(SpawnIter(hands.into_iter())),
-                    ));
-                    card.spawn(section(
-                        "OPTIONS",
-                        children![
-                            button(Control::ToggleLoop, "Loop 4 bars", 15.0),
-                            button(Control::ToggleMetronome, "Metronome", 15.0),
-                            button(Control::ToggleSightReading, "Sight-reading", 15.0),
-                            button(Control::CycleLabels, "Bar labels", 15.0),
-                            button(Control::ToggleMidiEcho, "Mute MIDI", 15.0),
-                        ],
-                    ));
+                    spawn_settings(card, LoopButton::Shown);
                 });
         });
 }
@@ -239,11 +171,4 @@ fn show(
     } else {
         Visibility::Hidden
     });
-}
-
-fn show_speed(transport: Res<Transport>, mut readout: Single<&mut Text, With<SpeedReadout>>) {
-    let wanted = transport.speed.label();
-    if readout.0 != wanted {
-        readout.0 = wanted;
-    }
 }

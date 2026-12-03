@@ -5,6 +5,7 @@ use tracing::{debug, info};
 
 use super::audio::PlayTone;
 use super::controls::Control;
+use super::results::LastResult;
 use super::{ActiveSong, Feedback, Judge, Phase};
 use crate::dynamics::Velocity;
 use crate::layout;
@@ -77,6 +78,7 @@ pub fn controls(
     song: Res<ActiveSong>,
     mut judge: ResMut<Judge>,
     mut metronome: ResMut<Metronome>,
+    result: Option<Res<LastResult>>,
 ) {
     let song = &song.0;
     controls.read().for_each(|control| match *control {
@@ -127,9 +129,10 @@ pub fn controls(
                 _ => transport.mode.next(),
             };
             judge.0.seek(song, transport.time);
-            // Picking a mode once the song is over starts it again in that
-            // mode (e.g. "Play it" after listening).
-            if transport.state == PlayState::Finished {
+            // Picking a mode once a listen-through is over starts it again
+            // in that mode ("Play it"). After a scored run it's a setting on
+            // the results card, for "Play again".
+            if transport.state == PlayState::Finished && result.is_none() {
                 judge.0.reset(song);
                 transport.time = transport.start;
                 transport.state = PlayState::Playing;
