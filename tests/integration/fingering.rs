@@ -38,6 +38,30 @@ fn fingers_cross_over_the_thumb_coming_down() {
 }
 
 #[test]
+fn a_held_note_lets_the_hand_reposition_for_what_comes_next() {
+    // The scale should come down 5 4 3 2 1 3 2 1, back to the thumb on C,
+    // rather than ending 4 3 2 to set up the black keys that follow. The
+    // half note on C gives time to move the hand.
+    assert_eq!(
+        fingers("C5 B4 A4 G4 F4 E4 D4 C4/2 C#4 D#4 F#4 G#4 A#4", Hand::Right)[..8],
+        [5, 4, 3, 2, 1, 3, 2, 1]
+    );
+}
+
+#[test]
+fn the_builtin_scale_starts_and_ends_on_the_thumb() {
+    let song = BuiltinSong::Scale.load().unwrap();
+    let right: Vec<u8> = song
+        .iter()
+        .filter(|(_, n)| n.hand == Hand::Right)
+        .map(|(id, _)| song.finger(id).number())
+        .take(15)
+        .collect();
+    // Up C D E F G A B C, then down B A G F E D C.
+    assert_eq!(right, [1, 2, 3, 1, 2, 3, 4, 5, 4, 3, 2, 1, 3, 2, 1]);
+}
+
+#[test]
 fn ode_to_joy_sits_in_c_position() {
     assert_eq!(
         fingers("E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4 D4 D4", Hand::Right),

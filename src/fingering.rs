@@ -11,7 +11,10 @@
 //!   any other crossing is heavily penalised;
 //! * moving to a new note with the same finger costs a lot, repeating a note
 //!   with the same finger costs nothing;
-//! * thumbs (and to a lesser degree pinkies) prefer white keys.
+//! * thumbs (and to a lesser degree pinkies) prefer white keys;
+//! * after a held note or a rest the hand has time to lift and resettle, so
+//!   moving it costs only a little. The next phrase then can't bend the
+//!   fingering of the one before to suit itself.
 //!
 //! The left hand is handled by mirroring pitch, so finger 1 is always the
 //! finger nearest the middle of the keyboard.
@@ -86,6 +89,28 @@ const FINGER_SWAP_ON_REPEAT: f32 = 2.0;
 const FORBIDDEN_CROSSING: f32 = 20.0;
 const THUMB_ON_BLACK: f32 = 1.0;
 const PINKY_ON_BLACK: f32 = 0.5;
+/// Seconds from one chord to the next that give the hand time to lift and
+/// resettle anywhere.
+const TIME_TO_LIFT: f32 = 0.9;
+/// What lifting and resettling the hand costs: less than awkward fingering,
+/// more than nothing, so a hand that can stay put still does.
+const LIFT: f32 = 0.5;
+/// Lifting further costs more, per white key the thumb moves.
+const LIFT_PER_KEY: f32 = 0.25;
+
+/// Where the thumb rests for a chord: its first note's position less that
+/// finger's offset from the thumb.
+fn thumb_at(keys: &[Key], fingers: &[Finger]) -> i32 {
+    keys.first()
+        .zip(fingers.first())
+        .map_or(0, |(key, finger)| key.x - (finger.index() - 1))
+}
+
+/// Lifting the hand from one position and resettling it at another.
+fn lift_cost(prev: &[Key], prev_f: &[Finger], next: &[Key], next_f: &[Finger]) -> f32 {
+    let distance = (thumb_at(next, next_f) - thumb_at(prev, prev_f)).abs();
+    LIFT + LIFT_PER_KEY * distance as f32
+}
 
 /// Cost of passing the thumb under (or a finger over it), by the finger
 /// involved: the middle finger is the classic pivot.
@@ -179,6 +204,8 @@ fn transition_cost(prev: &[Key], prev_f: &[Finger], next: &[Key], next_f: &[Fing
 
 /// One chord (or single note): note indices sorted by mirrored position.
 struct Group {
+    /// When the chord is played, in seconds.
+    start: f32,
     notes: Vec<usize>,
     keys: Vec<Key>,
     options: Vec<Vec<Finger>>,
@@ -216,6 +243,7 @@ fn groups_for(notes: &[Note], hand: Hand) -> Vec<Group> {
                 .cloned()
                 .collect();
             Group {
+                start: notes[indices[0]].start.0,
                 // Contradictory pins (e.g. out of order) fall back to free choice.
                 options: if respecting.is_empty() {
                     all
@@ -250,15 +278,19 @@ fn solve(groups: &[Group]) -> Vec<Vec<Finger>> {
             .iter()
             .map(|o| {
                 let own = chord_cost(&next.keys, o);
+                let lifted = next.start - prev.start >= TIME_TO_LIFT;
                 previous
                     .iter()
                     .enumerate()
                     .map(|(p, (cost, _))| {
-                        (
-                            cost + own
-                                + transition_cost(&prev.keys, &prev.options[p], &next.keys, o),
-                            p,
-                        )
+                        let (prev_keys, prev_f) = (&prev.keys, &prev.options[p]);
+                        let moving = transition_cost(prev_keys, prev_f, &next.keys, o);
+                        let moving = if lifted {
+                            moving.min(lift_cost(prev_keys, prev_f, &next.keys, o))
+                        } else {
+                            moving
+                        };
+                        (cost + own + moving, p)
                     })
                     .min_by(|a, b| a.0.total_cmp(&b.0))
                     .unwrap_or((f32::INFINITY, 0))
