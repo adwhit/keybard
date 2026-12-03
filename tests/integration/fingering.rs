@@ -98,6 +98,33 @@ fn every_note_of_every_builtin_gets_a_finger() {
 }
 
 #[test]
+fn every_finger_written_into_a_builtin_is_the_one_shown() {
+    use clap::ValueEnum;
+    BuiltinSong::value_variants().iter().for_each(|b| {
+        let song = b.load().unwrap();
+        song.iter()
+            .filter_map(|(id, note)| note.finger.map(|pin| (id, note, pin)))
+            .for_each(|(id, note, pin)| {
+                assert_eq!(song.finger(id), pin, "{b:?} {:?}", note.pitch);
+            });
+    });
+}
+
+#[test]
+fn twinkle_uses_the_standard_teaching_fingering() {
+    let song = BuiltinSong::Twinkle.load().unwrap();
+    let right: Vec<u8> = song
+        .iter()
+        .filter(|(_, n)| n.hand == Hand::Right)
+        .map(|(id, _)| song.finger(id).number())
+        .collect();
+    let opening = [1, 1, 4, 4, 5, 5, 4, 4, 4, 3, 3, 2, 2, 1];
+    let middle = [5, 5, 4, 4, 3, 3, 2];
+    let expected: Vec<u8> = [&opening[..], &middle, &middle, &opening].concat();
+    assert_eq!(right, expected);
+}
+
+#[test]
 fn finger_numbers_round_trip() {
     assert_eq!(Finger::Thumb.number(), 1);
     assert_eq!(Finger::Pinky.number(), 5);

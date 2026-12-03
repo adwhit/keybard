@@ -29,19 +29,22 @@ const ODE_TO_JOY: Score = Score {
     bpm: 100.0,
     beats_per_bar: 4,
     beam_group: 1.0,
+    // Fingering: the right hand stays in C position (thumb on middle C).
+    // The low G that ends the middle section is left to the fingering model.
+    // Left-hand fifths and octaves take the pinky and thumb.
     right: "
         !mf
-        E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | E4/1.5 D4/0.5 D4/2 |
-        E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4/1.5 C4/0.5 C4/2 |
-        !f D4 D4 E4 C4 | D4 E4/0.5 F4/0.5 E4 C4 | D4 E4/0.5 F4/0.5 E4 D4 | C4 D4 G3/2 |
-        !mf E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4/1.5 C4/0.5 C4/2 |
+        E4@3 E4@3 F4@4 G4@5 | G4@5 F4@4 E4@3 D4@2 | C4@1 C4@1 D4@2 E4@3 | E4@3/1.5 D4@2/0.5 D4@2/2 |
+        E4@3 E4@3 F4@4 G4@5 | G4@5 F4@4 E4@3 D4@2 | C4@1 C4@1 D4@2 E4@3 | D4@2/1.5 C4@1/0.5 C4@1/2 |
+        !f D4@2 D4@2 E4@3 C4@1 | D4@2 E4@3/0.5 F4@4/0.5 E4@3 C4@1 | D4@2 E4@3/0.5 F4@4/0.5 E4@3 D4@2 | C4@1 D4@2 G3/2 |
+        !mf E4@3 E4@3 F4@4 G4@5 | G4@5 F4@4 E4@3 D4@2 | C4@1 C4@1 D4@2 E4@3 | D4@2/1.5 C4@1/0.5 C4@1/2 |
     ",
     left: "
         !mf
-        C3+G3/4 | G2+G3/4 | C3+G3/4 | G2+G3/4 |
-        C3+G3/4 | G2+G3/4 | C3+G3/2 A2+E3/2 | G2+D3/2 C3+G3/2 |
-        !f G2+D3/4 | C3+G3/4 | G2+D3/4 | C3/2 B2/2 |
-        !mf C3+G3/4 | G2+G3/4 | C3+G3/2 A2+E3/2 | G2+D3/2 C3+G3/2 |
+        C3@5+G3@1/4 | G2@5+G3@1/4 | C3@5+G3@1/4 | G2@5+G3@1/4 |
+        C3@5+G3@1/4 | G2@5+G3@1/4 | C3@5+G3@1/2 A2@5+E3@1/2 | G2@5+D3@1/2 C3@5+G3@1/2 |
+        !f G2@5+D3@1/4 | C3@5+G3@1/4 | G2@5+D3@1/4 | C3/2 B2/2 |
+        !mf C3@5+G3@1/4 | G2@5+G3@1/4 | C3@5+G3@1/2 A2@5+E3@1/2 | G2@5+D3@1/2 C3@5+G3@1/2 |
     ",
 };
 
@@ -50,11 +53,14 @@ const TWINKLE: Score = Score {
     bpm: 110.0,
     beats_per_bar: 4,
     beam_group: 1.0,
+    // Fingering: the standard teaching fingering for the right hand (thumb on
+    // middle C, ring finger on G, pinky reaching to A). The left-hand bass
+    // is left to the fingering model.
     right: "
         !p
-        C4 C4 G4 G4 | A4 A4 G4/2 | F4 F4 E4 E4 | D4 D4 C4/2 |
-        G4 G4 F4 F4 | E4 E4 D4/2 | G4 G4 F4 F4 | E4 E4 D4/2 |
-        C4 C4 G4 G4 | A4 A4 G4/2 | F4 F4 E4 E4 | D4 D4 C4/2 |
+        C4@1 C4@1 G4@4 G4@4 | A4@5 A4@5 G4@4/2 | F4@4 F4@4 E4@3 E4@3 | D4@2 D4@2 C4@1/2 |
+        G4@5 G4@5 F4@4 F4@4 | E4@3 E4@3 D4@2/2 | G4@5 G4@5 F4@4 F4@4 | E4@3 E4@3 D4@2/2 |
+        C4@1 C4@1 G4@4 G4@4 | A4@5 A4@5 G4@4/2 | F4@4 F4@4 E4@3 E4@3 | D4@2 D4@2 C4@1/2 |
     ",
     left: "
         !p
@@ -69,12 +75,14 @@ const SCALE: Score = Score {
     bpm: 90.0,
     beats_per_bar: 4,
     beam_group: 1.0,
+    // Fingering: the standard one-octave C major scale fingering for each
+    // hand. The black-key run after it is left to the fingering model.
     right: "
-        C4 D4 E4 F4 | G4 A4 B4 C5 | B4 A4 G4 F4 | E4 D4 C4/2 |
+        C4@1 D4@2 E4@3 F4@1 | G4@2 A4@3 B4@4 C5@5 | B4@4 A4@3 G4@2 F4@1 | E4@3 D4@2 C4@1/2 |
         C#4 D#4 F#4 G#4 | A#4/4 |
     ",
     left: "
-        C3 D3 E3 F3 | G3 A3 B3 C4 | B3 A3 G3 F3 | E3 D3 C3/2 |
+        C3@5 D3@4 E3@3 F3@2 | G3@1 A3@3 B3@2 C4@1 | B3@2 A3@3 G3@1 F3@2 | E3@3 D3@4 C3@5/2 |
         C#3 D#3 F#3 G#3 | A#3/4 |
     ",
 };
@@ -137,19 +145,21 @@ const JINGLE_BELLS: Score = Score {
     bpm: 132.0,
     beats_per_bar: 4,
     beam_group: 1.0,
+    // Fingering: the right hand stays in C position (thumb on middle C).
+    // Left-hand fifths take the pinky and thumb; G with B takes 5 and 3.
     right: "
         !f
-        E4 E4 E4/2 | E4 E4 E4/2 | E4 G4 C4/1.5 D4/0.5 | E4/4 |
-        F4 F4 F4/1.5 F4/0.5 | F4 E4 E4 E4/0.5 E4/0.5 | E4 D4 D4 E4 | D4/2 G4/2 |
-        E4 E4 E4/2 | E4 E4 E4/2 | E4 G4 C4/1.5 D4/0.5 | E4/4 |
-        F4 F4 F4 F4 | F4 E4 E4 E4/0.5 E4/0.5 | G4 G4 F4 D4 | C4/4 |
+        E4@3 E4@3 E4@3/2 | E4@3 E4@3 E4@3/2 | E4@3 G4@5 C4@1/1.5 D4@2/0.5 | E4@3/4 |
+        F4@4 F4@4 F4@4/1.5 F4@4/0.5 | F4@4 E4@3 E4@3 E4@3/0.5 E4@3/0.5 | E4@3 D4@2 D4@2 E4@3 | D4@2/2 G4@5/2 |
+        E4@3 E4@3 E4@3/2 | E4@3 E4@3 E4@3/2 | E4@3 G4@5 C4@1/1.5 D4@2/0.5 | E4@3/4 |
+        F4@4 F4@4 F4@4 F4@4 | F4@4 E4@3 E4@3 E4@3/0.5 E4@3/0.5 | G4@5 G4@5 F4@4 D4@2 | C4@1/4 |
     ",
     left: "
         !f
-        C3+G3/4 | C3+G3/4 | C3+G3/4 | C3+G3/4 |
-        F2+C3/4 | C3+G3/4 | G2+D3/4 | G2+B2/4 |
-        C3+G3/4 | C3+G3/4 | C3+G3/4 | C3+G3/4 |
-        F2+C3/4 | C3+G3/4 | G2+D3/4 | C3+G3/4 |
+        C3@5+G3@1/4 | C3@5+G3@1/4 | C3@5+G3@1/4 | C3@5+G3@1/4 |
+        F2@5+C3@1/4 | C3@5+G3@1/4 | G2@5+D3@1/4 | G2@5+B2@3/4 |
+        C3@5+G3@1/4 | C3@5+G3@1/4 | C3@5+G3@1/4 | C3@5+G3@1/4 |
+        F2@5+C3@1/4 | C3@5+G3@1/4 | G2@5+D3@1/4 | C3@5+G3@1/4 |
     ",
 };
 

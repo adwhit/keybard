@@ -199,12 +199,17 @@ the tune by `src/fingering.rs`. It runs a dynamic programme over each hand's
 notes and chords, using a simple ergonomics model: one finger per white key,
 thumb-under and finger-over-thumb crossings at a cost (cheapest with the
 middle finger), no other crossings, the same finger on a repeated note, and
-thumbs and pinkies kept off black keys. It reproduces textbook fingerings
-such as the C major scale (1 2 3 1 2 3 4 5), Ode to Joy in C position and
-the Minuet in G opening, and it works on any MIDI file.
+thumbs and pinkies kept off black keys. After a held note or a rest the hand
+may lift and resettle for a small cost, so one phrase doesn't bend the
+fingering of the one before. It works on any MIDI file.
 
 Scores can pin a finger with `@`, e.g. `E4@3/2` or `C4@1+E4+G4@5`. The
-optimiser keeps pinned notes fixed and plans the fingering around them.
+optimiser keeps pinned notes fixed and plans the fingering around them. The
+simple built-in tunes pin the standard teaching fingering rather than trust
+the model: the C major scale in both hands, Twinkle's right hand, and the
+C-position right hand of Ode to Joy and Jingle Bells with pinky-and-thumb
+left-hand fifths. A comment on each score says which notes are still left to
+the model.
 
 The finger shows as a bold digit on each bar (F1 cycles labels: fingers and
 names, fingers, names, off), beside each notehead in the notation, and as a
