@@ -506,9 +506,16 @@ fn sight_reading_a_song_well_unlocks_sight_reader() {
     assert!(unlocked.contains(&Achievement::SightReader), "{unlocked:?}");
 }
 
+/// Where the "Perfect bar" note is, if it's showing.
+fn perfect_bar_note(h: &mut Harness) -> Option<Vec3> {
+    let mut q = h.world().query::<(&Text2d, &Transform)>();
+    q.iter(h.app.world())
+        .find(|(t, _)| t.0 == "Perfect bar")
+        .map(|(_, at)| at.translation)
+}
+
 #[test]
-fn a_bar_of_perfect_hits_is_celebrated() {
-    use keybard::app::effects::PerfectBarFlash;
+fn a_bar_of_perfect_hits_is_celebrated_quietly_off_to_the_side() {
     let mut h = Harness::new(song(), PlayMode::Play);
     // Every note of the one bar (C3+C4 at 0, E4 at 1, G4 at 2), on the beat.
     [(0.0, vec![48, 60]), (1.0, vec![64]), (2.0, vec![67])]
@@ -517,13 +524,34 @@ fn a_bar_of_perfect_hits_is_celebrated() {
             h.run_until(t);
             notes.iter().for_each(|n| h.midi(*n, KeyEdge::Down));
         });
-    let mut celebrated = false;
+    let mut seen = None;
     while h.time().0 < 4.4 && h.transport().state == PlayState::Playing {
         h.app.update();
-        celebrated |= h.texts().contains(&"PERFECT BAR".to_owned());
+        seen = seen.or(perfect_bar_note(&mut h));
     }
-    assert!(celebrated, "score: {:?}", h.score());
-    assert!(h.count::<PerfectBarFlash>() <= 1);
+    let at = seen.unwrap_or_else(|| panic!("not celebrated; score: {:?}", h.score()));
+    // Out of the way of the falling notes in the middle, and not a
+    // full-width flash across the hit line.
+    assert!(at.x > layout::RIGHT - 200.0, "{at:?}");
+    let mut sprites = h.world().query_filtered::<&Sprite, With<KeyFlash>>();
+    let wide = sprites
+        .iter(h.app.world())
+        .filter_map(|s| s.custom_size)
+        .any(|size| size.x > layout::CANVAS_WIDTH);
+    assert!(!wide, "a full-width flash is still drawn");
+}
+
+#[test]
+fn timing_popups_arrive_without_a_big_burst() {
+    use keybard::app::effects::Popup;
+    let mut h = Harness::new(song(), PlayMode::Play);
+    h.run_until(0.0);
+    h.midi(60, KeyEdge::Down);
+    h.frames(1);
+    let mut q = h.world().query_filtered::<&Transform, With<Popup>>();
+    let first = q.iter(h.app.world()).map(|t| t.scale.x).fold(0.0, f32::max);
+    assert!(first > 0.0, "no popup");
+    assert!(first < 1.3, "popups shouldn't burst in big: {first}");
 }
 
 #[test]
@@ -534,7 +562,7 @@ fn imperfect_bars_pass_quietly() {
     let mut celebrated = false;
     while h.time().0 < 4.4 && h.transport().state == PlayState::Playing {
         h.app.update();
-        celebrated |= h.texts().contains(&"PERFECT BAR".to_owned());
+        celebrated |= perfect_bar_note(&mut h).is_some();
     }
     assert!(!celebrated);
 }

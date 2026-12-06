@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
-use super::effects::popup;
+use super::effects::{Emphasis, popup};
 use super::falling::View;
 use super::input::{MidiEcho, MidiStatus};
 use super::practice::Practice;
@@ -206,7 +206,7 @@ fn spawn_hud(mut commands: Commands) {
     commands.spawn((
         ComboText,
         Text2d::new(""),
-        fonts::numbers(64.0),
+        fonts::numbers(34.0),
         TextColor(palette::HUD_TEXT.with_alpha(0.0)),
         Transform::from_xyz(0.0, 70.0, COMBO_Z),
     ));
@@ -448,7 +448,7 @@ fn best_beaten(
             palette::timing(Timing::Perfect),
             Vec2::new(0.0, 60.0),
             34.0,
-            1.0,
+            Emphasis::Loud,
         );
         *was_ahead = true;
     } else if behind {
@@ -480,8 +480,10 @@ fn update_combo(
     // Gets bolder as the multiplier climbs.
     let mult = judge.0.score().multiplier() as f32;
     let tint = palette::HUD_TEXT.mix(&palette::timing(Timing::Perfect), (mult - 1.0) / 3.0);
-    color.0 = tint.with_alpha(0.22 + 0.25 * display.combo_pulse);
-    transform.scale = Vec3::splat(1.0 + 0.18 * display.combo_pulse);
+    // A faint count in the background with a slight nudge on each hit, so it
+    // can be glanced at without pulling the eye from the notes.
+    color.0 = tint.with_alpha(0.18 + 0.1 * display.combo_pulse);
+    transform.scale = Vec3::splat(1.0 + 0.05 * display.combo_pulse);
 }
 
 fn update_timing(

@@ -5,7 +5,7 @@ use bevy::sprite::Anchor;
 use tracing::info;
 
 use super::controls::Control;
-use super::effects::popup;
+use super::effects::{Emphasis, popup};
 use super::results::LastResult;
 use super::transport::{PlayState, Transport, advance};
 use super::{ActiveSong, Judge, Phase, palette};
@@ -175,7 +175,7 @@ fn wrap(
                 palette::timing(Timing::Great),
                 Vec2::new(0.0, 60.0),
                 30.0,
-                1.0,
+                Emphasis::Loud,
             );
         }
         transport.speed = Speed::new(speed);

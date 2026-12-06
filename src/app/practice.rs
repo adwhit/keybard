@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use tracing::warn;
 
-use super::effects::popup;
+use super::effects::{Emphasis, popup};
 use super::results::RecordStore;
 use super::transport::{PlayState, Transport, advance};
 use super::{Phase, palette};
@@ -107,7 +107,7 @@ fn accumulate(
                 palette::FIRE,
                 Vec2::new(0.0, 150.0),
                 30.0,
-                1.0,
+                Emphasis::Loud,
             );
         }
         practice.unsaved = practice.unsaved + dt;

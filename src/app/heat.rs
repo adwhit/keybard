@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 
-use super::effects::{Ephemeral, PARTICLE_Z, Particle, popup};
+use super::effects::{Emphasis, Ephemeral, PARTICLE_Z, Particle, popup};
 use super::falling::Backdrop;
 use super::textures::Textures;
 use super::{Judge, Phase, palette};
@@ -52,7 +52,14 @@ fn announce(mut commands: Commands, judge: Res<Judge>, mut last: Local<Option<He
         _ => None,
     };
     if let Some((text, color)) = banner {
-        popup(&mut commands, text, color, Vec2::new(0.0, 110.0), 30.0, 1.0);
+        popup(
+            &mut commands,
+            text,
+            color,
+            Vec2::new(0.0, 110.0),
+            30.0,
+            Emphasis::Loud,
+        );
     }
 }
 

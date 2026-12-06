@@ -51,11 +51,37 @@ pub struct Popup {
     rise: f32,
     origin_y: f32,
     pop: f32,
+    /// How much bigger than `pop` it starts before settling.
+    overshoot: f32,
+    /// Opacity at the start of its fade.
+    alpha: f32,
 }
 
-/// The gold sweep across the hit line after a perfect bar.
-#[derive(Component, Debug, Clone, Copy)]
-pub struct PerfectBarFlash;
+/// How much a popup asks to be noticed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Emphasis {
+    /// Rises well clear and bursts in big: banners and coaching.
+    Loud,
+    /// A short drift with barely any burst: running commentary such as
+    /// timing judgements, so a long run of hits doesn't get busy.
+    Quiet,
+}
+
+impl Emphasis {
+    fn rise(self) -> f32 {
+        match self {
+            Emphasis::Loud => 46.0,
+            Emphasis::Quiet => 22.0,
+        }
+    }
+
+    fn overshoot(self) -> f32 {
+        match self {
+            Emphasis::Loud => 0.5,
+            Emphasis::Quiet => 0.12,
+        }
+    }
+}
 
 /// A glow over a key that was just hit.
 #[derive(Component, Debug, Clone, Copy)]
@@ -121,7 +147,6 @@ fn spawn_from_feedback(
     song: Res<ActiveSong>,
     keys: Res<Keys>,
     textures: Res<Textures>,
-    judge: Res<Judge>,
 ) {
     let range = keys.0;
     feedback.read().for_each(|event| {
@@ -157,8 +182,8 @@ fn spawn_from_feedback(
             _ => flash(&mut commands, &textures, x, geometry.width, palette::MISSED),
         }
         let text = match *event {
-            Feedback::Hit(j) => Some((j.timing.label(), palette::timing(j.timing), 1.0)),
-            Feedback::Missed(_) => Some(("MISS", palette::MISSED, 0.9)),
+            Feedback::Hit(j) => Some((j.timing.label(), palette::timing(j.timing))),
+            Feedback::Missed(_) => Some(("MISS", palette::MISSED)),
             Feedback::Wrong { .. } | Feedback::AutoPlayed(_) | Feedback::Touch { .. } => None,
         };
         // Point a wrong press at the note that was wanted.
@@ -173,7 +198,7 @@ fn spawn_from_feedback(
                 palette::PRESSED,
                 Vec2::new(x, layout::HIT_LINE + 34.0),
                 15.0,
-                1.0,
+                Emphasis::Loud,
             );
             if let Some(target) = range.geometry(wanted) {
                 flash(
@@ -185,16 +210,14 @@ fn spawn_from_feedback(
                 );
             }
         }
-        if let Some((label, color, scale)) = text {
-            // Bigger pop for big combos.
-            let combo_boost = (judge.0.score().combo as f32 / 100.0).min(0.4);
+        if let Some((label, color)) = text {
             popup(
                 &mut commands,
                 label,
-                color,
-                Vec2::new(x, layout::HIT_LINE + 34.0),
-                16.0,
-                scale + combo_boost,
+                color.with_alpha(0.8),
+                Vec2::new(x, layout::HIT_LINE + 30.0),
+                12.0,
+                Emphasis::Quiet,
             );
         }
     });
@@ -256,13 +279,15 @@ pub(super) fn popup(
     color: Color,
     at: Vec2,
     size: f32,
-    scale: f32,
+    emphasis: Emphasis,
 ) {
     commands.spawn((
         Popup {
-            rise: 46.0,
+            rise: emphasis.rise(),
             origin_y: at.y,
-            pop: scale,
+            pop: 1.0,
+            overshoot: emphasis.overshoot(),
+            alpha: color.alpha(),
         },
         Ephemeral::new(0.75),
         Text2d::new(label),
@@ -273,7 +298,8 @@ pub(super) fn popup(
             offset: Vec2::new(1.5, -1.5),
             color: Color::BLACK.with_alpha(0.85),
         },
-        Transform::from_xyz(at.x, at.y, POPUP_Z).with_scale(Vec3::splat(scale)),
+        Transform::from_xyz(at.x, at.y, POPUP_Z)
+            .with_scale(Vec3::splat(1.0 + emphasis.overshoot())),
     ));
 }
 
@@ -313,7 +339,7 @@ fn touch_cues(
             palette::TOUCH_CUE,
             Vec2::new(geometry.center_x, layout::HIT_LINE + 14.0),
             13.0,
-            1.0,
+            Emphasis::Quiet,
         );
     });
 }
@@ -330,21 +356,20 @@ fn combo_milestones(mut commands: Commands, judge: Res<Judge>, mut last_combo: L
             &format!("{milestone} COMBO!"),
             palette::timing(Timing::Perfect),
             Vec2::new(0.0, 20.0),
-            36.0,
-            1.0,
+            22.0,
+            Emphasis::Quiet,
         );
     }
     *last_combo = combo;
 }
 
-/// Once each bar's hit window has closed, celebrate it if every one of the
-/// player's notes in it was Perfect.
+/// Once each bar's hit window has closed, note it off to the right if every
+/// one of the player's notes in it was Perfect.
 fn perfect_bars(
     mut commands: Commands,
     transport: Res<Transport>,
     song: Res<ActiveSong>,
     judge: Res<Judge>,
-    textures: Res<Textures>,
     mut next_bar: Local<usize>,
 ) {
     let length = song.0.tempo.bar_length().0;
@@ -364,24 +389,12 @@ fn perfect_bars(
     if perfect {
         popup(
             &mut commands,
-            "PERFECT BAR",
-            palette::timing(Timing::Perfect),
-            Vec2::new(0.0, layout::HIT_LINE + 70.0),
-            22.0,
-            1.0,
+            "Perfect bar",
+            palette::timing(Timing::Perfect).with_alpha(0.75),
+            Vec2::new(layout::RIGHT - 60.0, layout::HIT_LINE + 90.0),
+            13.0,
+            Emphasis::Quiet,
         );
-        commands.spawn((
-            PerfectBarFlash,
-            KeyFlash,
-            Ephemeral::new(0.6),
-            Sprite {
-                image: textures.glow.clone(),
-                color: palette::timing(Timing::Perfect).with_alpha(0.8),
-                custom_size: Some(Vec2::new(layout::CANVAS_WIDTH * 1.3, 140.0)),
-                ..default()
-            },
-            Transform::from_xyz(0.0, layout::HIT_LINE, FLASH_Z),
-        ));
     }
 }
 
@@ -405,6 +418,8 @@ fn count_in(
             rise: 0.0,
             origin_y: -40.0,
             pop: 1.0,
+            overshoot: Emphasis::Loud.overshoot(),
+            alpha: 1.0,
         },
         Ephemeral::new(0.5),
         Text2d::new(tick.0.remaining.to_string()),
@@ -453,9 +468,9 @@ fn animate_popups(mut query: Query<(&Popup, &Ephemeral, &mut Transform, &mut Tex
             let eased = 1.0 - (1.0 - t).powi(3);
             transform.translation.y = p.origin_y + p.rise * eased;
             // Pop in larger, settle to the base scale.
-            let pop = 1.0 + 0.5 * (1.0 - (t * 6.0).min(1.0));
+            let pop = 1.0 + p.overshoot * (1.0 - (t * 6.0).min(1.0));
             transform.scale = Vec3::splat(p.pop * pop);
-            color.0 = color.0.with_alpha((1.0 - t).powf(0.6));
+            color.0 = color.0.with_alpha(p.alpha * (1.0 - t).powf(0.6));
         });
 }
 
