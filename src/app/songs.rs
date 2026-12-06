@@ -7,7 +7,8 @@
 use std::path::PathBuf;
 
 use bevy::prelude::*;
-use tracing::{info, warn};
+use bevy::window::PrimaryWindow;
+use tracing::{debug, info, warn};
 
 use super::controls::{Control, ReadControls};
 use super::results::LastResult;
@@ -93,10 +94,27 @@ pub fn plugin(app: &mut App) {
                 .run_if(resource_changed::<ActiveSong>),
         )
         .add_systems(Startup, cache_titles)
+        .add_systems(Update, retitle_window.in_set(Phase::Present))
         .add_systems(Update, despawn_previous.in_set(SongClear))
         // Switch first, so this very frame clears, rebuilds and draws the
         // new song consistently.
         .add_systems(Update, switch.after(ReadControls).before(SongClear));
+}
+
+/// The window's title bar text while `song_title` is loaded.
+pub fn window_title(song_title: &str) -> String {
+    format!("keybard — {song_title}")
+}
+
+/// Keep the title bar naming the song that's loaded now.
+fn retitle_window(song: Res<ActiveSong>, mut windows: Query<&mut Window, With<PrimaryWindow>>) {
+    let wanted = window_title(&song.0.title);
+    windows.iter_mut().for_each(|mut window| {
+        if window.title != wanted {
+            debug!(title = %wanted, "retitling window");
+            window.title = wanted.clone();
+        }
+    });
 }
 
 fn despawn_previous(mut commands: Commands, scoped: Query<Entity, With<SongScoped>>) {

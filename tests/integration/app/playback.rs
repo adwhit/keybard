@@ -412,6 +412,26 @@ fn page_down_switches_to_the_next_song_and_rebuilds_everything() {
 }
 
 #[test]
+fn the_window_title_follows_the_song() {
+    use bevy::window::PrimaryWindow;
+    use keybard::builtin::BuiltinSong;
+    let mut h = playlist_harness(PlayMode::Play);
+    // Headless runs have no window; stand one in for the real title bar.
+    h.world().spawn((Window::default(), PrimaryWindow));
+    h.frames(1);
+    let title = |h: &mut Harness| {
+        let mut q = h.world().query_filtered::<&Window, With<PrimaryWindow>>();
+        q.single(h.app.world()).unwrap().title.clone()
+    };
+    let first = h.world().resource::<ActiveSong>().0.title.clone();
+    assert_eq!(title(&mut h), format!("keybard — {first}"));
+
+    h.tap(KeyCode::PageDown);
+    let fur_elise = BuiltinSong::FurElise.load().unwrap().title;
+    assert_eq!(title(&mut h), format!("keybard — {fur_elise}"));
+}
+
+#[test]
 fn switching_songs_mid_performance_is_safe() {
     let mut h = playlist_harness(PlayMode::Play);
     // Build up effects, ticks and held keys from the first song...

@@ -169,7 +169,7 @@ fn default_plugins(backend: &Backend, logging: Logging, title: &str) -> PluginGr
     let plugins = match backend {
         Backend::Windowed => {
             let mut window = Window {
-                title: format!("keybard — {title}"),
+                title: songs::window_title(title),
                 // The size to restore to when un-maximized.
                 resolution: WindowResolution::new(
                     layout::CANVAS_WIDTH as u32,
