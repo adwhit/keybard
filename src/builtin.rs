@@ -119,6 +119,8 @@ const FUR_ELISE: Score = Score {
     ",
 };
 
+/// The opening phrase twice, as written: the first time it stops on A, the
+/// second time it comes home to G.
 const MINUET: Score = Score {
     title: "Minuet in G (Petzold), simplified",
     bpm: 120.0,
@@ -130,6 +132,10 @@ const MINUET: Score = Score {
         E5 C5/0.5 D5/0.5 E5/0.5 F#5/0.5 | G5 G4 G4 |
         C5 D5/0.5 C5/0.5 B4/0.5 A4/0.5 | B4 C5/0.5 B4/0.5 A4/0.5 G4/0.5 |
         F#4 G4/0.5 A4/0.5 B4/0.5 G4/0.5 | A4/3 |
+        D5 G4/0.5 A4/0.5 B4/0.5 C5/0.5 | D5 G4 G4 |
+        E5 C5/0.5 D5/0.5 E5/0.5 F#5/0.5 | G5 G4 G4 |
+        C5 D5/0.5 C5/0.5 B4/0.5 A4/0.5 | B4 C5/0.5 B4/0.5 A4/0.5 G4/0.5 |
+        A4 B4/0.5 A4/0.5 G4/0.5 F#4/0.5 | G4/3 |
     ",
     left: "
         !mf
@@ -137,6 +143,10 @@ const MINUET: Score = Score {
         C4/3 | B3/3 |
         A3/3 | G3/3 |
         D4 B3 G3 | D4 D3/2 |
+        G3+B3/2 A3 | B3/3 |
+        C4/3 | B3/3 |
+        A3/3 | G3/3 |
+        C4 D4 D3 | G3/2 G2 |
     ",
 };
 

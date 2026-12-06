@@ -196,6 +196,27 @@ fn new_builtins_are_available() {
 }
 
 #[test]
+fn the_minuet_plays_its_phrase_twice_and_comes_home_to_g() {
+    let minuet = BuiltinSong::Minuet.load().unwrap();
+    // Sixteen bars of 3/4 at 120 bpm.
+    assert!(
+        (minuet.duration().0 - 24.0).abs() < 1e-3,
+        "{:?}",
+        minuet.duration()
+    );
+    let last = |hand: Hand| {
+        minuet
+            .notes()
+            .iter()
+            .filter(|n| n.hand == hand)
+            .max_by(|a, b| a.start.0.total_cmp(&b.start.0))
+            .map(|n| n.pitch.to_string())
+    };
+    assert_eq!(last(Hand::Right).as_deref(), Some("G4"));
+    assert_eq!(last(Hand::Left).as_deref(), Some("G2"));
+}
+
+#[test]
 fn builtin_titles_are_plain_ascii_for_the_default_font() {
     use clap::ValueEnum;
     BuiltinSong::value_variants().iter().for_each(|b| {
