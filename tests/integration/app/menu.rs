@@ -145,8 +145,9 @@ fn the_results_card_has_buttons_for_what_next() {
     h.frames(2);
     assert!(h.has_button(Control::TogglePlay));
     assert!(h.has_button(Control::ToggleLoop));
-    assert!(h.has_button(Control::NextSong));
     assert!(h.has_button(Control::OpenMenu));
+    // Too easy to hit by mistake; PgDn and the pause panel still move on.
+    assert!(!h.has_button(Control::NextSong));
 
     h.click(Control::TogglePlay);
     assert_eq!(h.transport().state, PlayState::Playing, "playing again");
@@ -312,11 +313,11 @@ fn listening_to_the_end_offers_what_next() {
     [
         Control::TogglePlay,
         Control::SetMode(PlayMode::Play),
-        Control::NextSong,
         Control::OpenMenu,
     ]
     .into_iter()
     .for_each(|c| assert!(h.has_button(c), "{c:?}"));
+    assert!(!h.has_button(Control::NextSong));
 
     // "Play it" starts the same song over, now for you to play.
     h.click(Control::SetMode(PlayMode::Play));

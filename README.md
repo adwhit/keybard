@@ -39,13 +39,14 @@ settings panel beside the song list, then **Start** (or press Enter). Escape dur
 there quits. Giving a song, MIDI file, `--mode`, `--loop` or `--autopilot` on
 the command line goes straight into the song (`--start-screen` opens the start
 screen anyway). Everything can be driven with the mouse: the results card has
-**Play again**, **Drill weakest bars**, **Next song** and **Start screen**
-buttons, and on macOS the menu bar has keybard, Song, Play, Mode, View and
+**Play again**, **Drill weakest bars**, **Start screen** and **Settings**
+buttons (no Next song there, as it was too easy to hit by mistake: use PgDn or
+the pause panel), and on macOS the menu bar has keybard, Song, Play, Mode, View and
 Window menus covering every keyboard shortcut.
 
 Buttons can also be pressed by playing a chord, so you never need to leave
 the piano: each one shows its chord in a small gold badge (Start and Play
-again are C, Next song G, Drill F, Start screen Am; songs, modes, hands and
+again are C, Drill F, Start screen Am, Next song on the pause panel G; songs, modes, hands and
 options have their own). Any octave or inversion works, from a MIDI keyboard
 or the computer keys; release everything before the next chord. While you
 hold keys, the badges of the chords you're heading for turn light blue: hold
@@ -119,7 +120,7 @@ them for a run; `--player NAME` plays as someone else (created if new) and
 keep nothing unless given `--data-dir`.
 
 A finished song in Listen mode ends on a card: **Play it** (start it over in
-Play mode), **Listen again**, **Next song** or **Start screen**.
+Play mode), **Listen again** or **Start screen**.
 
 Laptop playback requests a small audio buffer for more responsive keypresses
 and falls back to standard playback if the output device rejects it. Playback

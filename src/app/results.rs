@@ -358,7 +358,6 @@ fn refresh_gallery(
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 fn show_card(
     mut commands: Commands,
     result: Option<Res<LastResult>>,
@@ -366,7 +365,6 @@ fn show_card(
     transport: Res<Transport>,
     practice: Res<Practice>,
     unlocked: Res<Unlocked>,
-    playlist: Res<Playlist>,
     mut settings: ResMut<ResultsSettings>,
 ) {
     let Some(result) = result else {
@@ -377,13 +375,7 @@ fn show_card(
         cards.iter().for_each(|e| commands.entity(e).despawn());
         // Each new card starts with its settings put away.
         settings.set_if_neq(ResultsSettings::Hidden);
-        spawn_card(
-            &mut commands,
-            &result,
-            &practice,
-            &unlocked,
-            playlist.entries().len() > 1,
-        );
+        spawn_card(&mut commands, &result, &practice, &unlocked);
     }
 }
 
@@ -392,7 +384,6 @@ fn show_end_card(
     cards: Query<Entity, With<EndCard>>,
     transport: Res<Transport>,
     song: Res<ActiveSong>,
-    playlist: Res<Playlist>,
     result: Option<Res<LastResult>>,
 ) {
     // A scored finish has the results card instead, even if the mode has
@@ -437,9 +428,6 @@ fn show_end_card(
                     .with_children(|row| {
                         row.spawn(button(Control::SetMode(PlayMode::Play), "Play it", 16.0));
                         row.spawn(button(Control::TogglePlay, "Listen again", 16.0));
-                        if playlist.entries().len() > 1 {
-                            row.spawn(button(Control::NextSong, "Next song", 16.0));
-                        }
                         row.spawn(button(Control::OpenMenu, "Start screen", 16.0));
                     });
                 });
@@ -467,7 +455,6 @@ fn spawn_card(
     result: &LastResult,
     practice: &Practice,
     unlocked: &Unlocked,
-    has_next_song: bool,
 ) {
     let grade_color = result
         .score
@@ -501,9 +488,7 @@ fn spawn_card(
                 row_gap: Val::Px(6.0),
                 ..default()
             })
-            .with_children(|column| {
-                spawn_results(column, result, practice, unlocked, has_next_song)
-            });
+            .with_children(|column| spawn_results(column, result, practice, unlocked));
             spawn_settings_panel(card, Display::None).insert((SettingsColumn, Visibility::Hidden));
         });
 }
@@ -519,7 +504,6 @@ fn spawn_results(
     result: &LastResult,
     practice: &Practice,
     unlocked: &Unlocked,
-    has_next_song: bool,
 ) {
     let score = &result.score;
     let grade = score.grade();
@@ -667,9 +651,8 @@ fn spawn_results(
         if result.weakest.is_some() {
             row.spawn(button(Control::ToggleLoop, "Drill weakest bars", 16.0));
         }
-        if has_next_song {
-            row.spawn(button(Control::NextSong, "Next song", 16.0));
-        }
+        // No "Next song": it was too easy to hit by mistake. PgDn and the
+        // pause panel still move on.
         row.spawn(button(Control::OpenMenu, "Start screen", 16.0));
         row.spawn(button(Control::ToggleSettings, "Settings", 16.0));
     });
