@@ -106,10 +106,13 @@ impl Control {
             Self::ToggleLoop => ChordKey::major(P::F),
             Self::OpenMenu => ChordKey::minor(P::A),
             // The pause panel: minors, as the song list (never shown with it)
-            // uses. Slower sits below faster, as F sits below G.
+            // uses.
             Self::Restart => ChordKey::minor(P::C),
-            Self::Slower => ChordKey::minor(P::F),
-            Self::Faster => ChordKey::minor(P::G),
+            // The settings panel, shown with the song list on the start
+            // screen, so not minors. Slower sits below faster, as F sits
+            // below G.
+            Self::Slower => ChordKey::sus4(P::F),
+            Self::Faster => ChordKey::sus4(P::G),
             Self::SetMode(PlayMode::Listen) => ChordKey::major(P::D),
             Self::SetMode(PlayMode::Wait) => ChordKey::major(P::E),
             Self::SetMode(PlayMode::Play) => ChordKey::major(P::A),
@@ -125,7 +128,8 @@ impl Control {
             Self::OpenPlayers => ChordKey::major(P::B),
             // On the results card, never shown with the start screen.
             Self::ToggleSettings => ChordKey::major(P::B),
-            // The chord book: chords no page (and no flash card) is.
+            // The chord book: chords no page (and no flash card) is. Gsus4
+            // is also Faster, which the chord book never shows.
             Self::SeekBack => ChordKey::sus4(P::G),
             Self::SeekForward => ChordKey::sus4(P::C),
             Self::StartDrill => ChordKey::sus4(P::D),

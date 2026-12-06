@@ -32,7 +32,7 @@ fn play(h: &mut Harness, control: Control) {
 }
 
 /// Playing along with a combo going, then the cluster.
-fn paused_mid_song() -> Harness {
+pub(super) fn paused_mid_song() -> Harness {
     let mut h = Harness::new(song(), PlayMode::Play);
     h.run_until(0.0);
     hold(&mut h, &[48, 60]);

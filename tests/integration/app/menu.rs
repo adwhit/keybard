@@ -11,7 +11,7 @@ const SONGS: [BuiltinSong; 3] = [
     BuiltinSong::FurElise,
 ];
 
-fn on_start_screen() -> Harness {
+pub(super) fn on_start_screen() -> Harness {
     Harness::build(Options {
         song: SONGS[0].load().unwrap(),
         settings: Settings {

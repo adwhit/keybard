@@ -1,12 +1,14 @@
-//! The results card's Settings button: the pause panel's settings beside
-//! the results, ready for the next run.
+//! The results card's Settings button: the settings panel below the
+//! results, ready for the next run.
 
 use super::*;
 use keybard::app::results::{ResultsSettings, SettingsColumn};
 use keybard::app::transport::Metronome;
 
+use super::settings::SETTINGS;
+
 /// A run of `song()` played to the end by the autopilot, results showing.
-fn finished() -> Harness {
+pub(super) fn finished() -> Harness {
     let mut h = Harness::with(song(), PlayMode::Play, Player::Autopilot, Saves::memory());
     h.run_until(4.4);
     h.frames(30);
@@ -30,22 +32,8 @@ fn play(h: &mut Harness, control: Control) {
     h.frames(2);
 }
 
-const SETTINGS: [Control; 11] = [
-    Control::Slower,
-    Control::Faster,
-    Control::SetMode(PlayMode::Play),
-    Control::SetMode(PlayMode::Listen),
-    Control::SetMode(PlayMode::Wait),
-    Control::SetHands(Hands::Both),
-    Control::SetHands(Hands::Right),
-    Control::SetHands(Hands::Left),
-    Control::ToggleMetronome,
-    Control::ToggleSightReading,
-    Control::ToggleMidiEcho,
-];
-
 #[test]
-fn settings_open_and_close_beside_the_results() {
+fn settings_open_and_close_below_the_results() {
     let mut h = finished();
     assert!(h.has_button(Control::ToggleSettings));
     SETTINGS
@@ -69,6 +57,28 @@ fn settings_open_and_close_beside_the_results() {
     SETTINGS
         .into_iter()
         .for_each(|c| assert!(!h.has_button(c), "{c:?} hidden again"));
+}
+
+#[test]
+fn open_settings_fold_away_the_details_to_fit_below() {
+    let mut h = finished();
+    let shows = |h: &mut Harness, prefix: &str| h.ui_texts().iter().any(|t| t.starts_with(prefix));
+    assert!(shows(&mut h, "Achievements "));
+    assert!(shows(&mut h, "PERFECT "));
+
+    h.click(Control::ToggleSettings);
+    h.frames(2);
+    assert!(!shows(&mut h, "Achievements "), "details folded away");
+    assert!(!shows(&mut h, "PERFECT "));
+    assert!(shows(&mut h, "Play a button's chord"), "the hint stays");
+    assert!(
+        shows(&mut h, "100.0% accuracy") || h.ui_texts().iter().any(|t| t.contains("% accuracy")),
+        "the headline numbers stay"
+    );
+
+    h.click(Control::ToggleSettings);
+    h.frames(2);
+    assert!(shows(&mut h, "Achievements "), "details back");
 }
 
 #[test]

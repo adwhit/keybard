@@ -1,8 +1,8 @@
 //! Pausing without leaving the piano. Three neighbouring keys held together
 //! (C, C#, D, say) pause the song, and do it again to carry on. While
-//! paused, a panel of settings appears over the song, each button with the
-//! chord that presses it, so speed, mode, hands and the rest can all be
-//! changed from the keys.
+//! paused, a panel appears over the song with Resume, Restart and Loop and
+//! the settings panel, each button with the chord that presses it, so speed,
+//! mode, hands and the rest can all be changed from the keys.
 //!
 //! The cluster's own notes would otherwise count as wrong notes. Before
 //! each key goes down the judge is copied, and pausing puts back the copy
@@ -16,7 +16,7 @@ use tracing::info;
 use super::controls::Control;
 use super::input::{KeyEdge, NoteInput};
 use super::menu::Screen;
-use super::settings_panel::{LoopButton, row, spawn_settings};
+use super::settings_panel::{row, spawn_settings_panel};
 use super::songs::Playlist;
 use super::transport::{PlayState, Transport};
 use super::widgets::{button, panel_title};
@@ -150,12 +150,13 @@ fn spawn_panel(mut commands: Commands, playlist: Res<Playlist>) {
                     card.spawn(row(())).with_children(|actions| {
                         actions.spawn(button(Control::TogglePlay, "Resume", 20.0));
                         actions.spawn(button(Control::Restart, "Restart", 16.0));
+                        actions.spawn(button(Control::ToggleLoop, "Loop 4 bars", 16.0));
                         if several_songs {
                             actions.spawn(button(Control::NextSong, "Next song", 16.0));
                         }
                         actions.spawn(button(Control::OpenMenu, "Start screen", 16.0));
                     });
-                    spawn_settings(card, LoopButton::Shown);
+                    spawn_settings_panel(card, Display::Flex);
                 });
         });
 }

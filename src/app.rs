@@ -31,7 +31,7 @@ pub mod players;
 pub mod practice;
 pub mod results;
 pub mod section;
-mod settings_panel;
+pub mod settings_panel;
 mod snapshot;
 pub mod songs;
 mod textures;

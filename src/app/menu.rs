@@ -1,4 +1,5 @@
-//! The start screen: pick a song, a mode and hands, then start. Escape
+//! The start screen: pick a song, set it up in the settings panel, then
+//! start. Escape
 //! during a song comes back here; Escape here quits.
 
 use bevy::prelude::*;
@@ -9,16 +10,17 @@ use super::input::HeldKeys;
 use super::players::Profile;
 use super::practice::Practice;
 use super::results::{Bests, LastResult};
+use super::settings_panel::spawn_settings_panel;
 use super::songs::{Playlist, Titles};
 use super::transport::{self, PlayState, Transport};
-use super::widgets::{button, capitalise, label_text};
+use super::widgets::{button, label_text};
 use super::{ActiveSong, Judge, Phase, palette};
 use crate::challenge::for_day;
 use crate::chords;
 use crate::key::KeySignature;
 use crate::layout;
 use crate::music::MidiNote;
-use crate::performance::{Grade, Hands, PlayMode, Timing};
+use crate::performance::{Grade, Timing};
 use crate::records::RecordKey;
 
 /// Which screen is showing.
@@ -54,8 +56,9 @@ struct ChallengeLine;
 #[derive(Component, Debug)]
 struct PlayingAs;
 
+/// Where the settings panel goes.
 #[derive(Component, Debug)]
-struct ModeHint;
+struct SettingsSlot;
 
 /// Names the notes or chord being held.
 #[derive(Component, Debug)]
@@ -64,7 +67,7 @@ struct ChordReadout;
 pub fn plugin(screen: Screen) -> impl Fn(&mut App) {
     move |app: &mut App| {
         app.insert_resource(screen)
-            .add_systems(Startup, spawn_screen)
+            .add_systems(Startup, (spawn_screen, fill_settings_slot).chain())
             .add_systems(Update, navigate.in_set(Phase::Input))
             .add_systems(
                 Update,
@@ -147,17 +150,7 @@ fn heading(value: &str) -> impl Bundle {
     )
 }
 
-fn row() -> Node {
-    Node {
-        flex_direction: FlexDirection::Row,
-        column_gap: Val::Px(8.0),
-        ..default()
-    }
-}
-
 fn spawn_screen(mut commands: Commands) {
-    let modes = PlayMode::ALL.map(|m| button(Control::SetMode(m), m.label(), 16.0));
-    let hands = Hands::ALL.map(|h| button(Control::SetHands(h), capitalise(h.label()), 16.0));
     commands.spawn((
         StartScreen,
         Node {
@@ -190,6 +183,8 @@ fn spawn_screen(mut commands: Commands) {
                 children![
                     (PlayingAs, label_text("", 15.0)),
                     button(Control::OpenPlayers, "Switch player", 13.0),
+                    button(Control::ToggleAchievements, "Achievements", 13.0),
+                    button(Control::OpenChordBook, "Chord book", 13.0),
                 ],
             ),
             (
@@ -227,37 +222,7 @@ fn spawn_screen(mut commands: Commands) {
                             ),
                         ],
                     ),
-                    (
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(6.0),
-                            ..default()
-                        },
-                        children![
-                            heading("MODE"),
-                            (row(), Children::spawn(SpawnIter(modes.into_iter()))),
-                            (ModeHint, label_text("", 13.0)),
-                            heading("HANDS"),
-                            (row(), Children::spawn(SpawnIter(hands.into_iter()))),
-                            heading("OPTIONS"),
-                            (
-                                row(),
-                                children![
-                                    button(Control::ToggleSightReading, "Sight-reading", 14.0),
-                                    button(Control::ToggleMetronome, "Metronome", 14.0),
-                                    button(Control::CycleLabels, "Bar labels", 14.0),
-                                ],
-                            ),
-                            (
-                                row(),
-                                children![
-                                    button(Control::ToggleMidiEcho, "Mute MIDI keyboard", 14.0),
-                                    button(Control::ToggleAchievements, "Achievements", 14.0),
-                                    button(Control::OpenChordBook, "Chord book", 14.0),
-                                ],
-                            ),
-                        ],
-                    ),
+                    (SettingsSlot, Node::default()),
                 ],
             ),
             (
@@ -291,6 +256,13 @@ fn spawn_screen(mut commands: Commands) {
             ),
         ],
     ));
+}
+
+/// The settings panel, beside the songs.
+fn fill_settings_slot(mut commands: Commands, slot: Single<Entity, With<SettingsSlot>>) {
+    commands.entity(*slot).with_children(|slot| {
+        spawn_settings_panel(slot, Display::Flex);
+    });
 }
 
 /// One button per song, rebuilt when the titles are (re)loaded.
@@ -364,19 +336,14 @@ fn grade_label(grade: Option<Grade>) -> &'static str {
 }
 
 /// Keeps the song-best query apart from the other start-screen texts.
-type NotOtherLines = (
-    Without<ChallengeLine>,
-    Without<ModeHint>,
-    Without<PlayingAs>,
-);
+type NotOtherLines = (Without<ChallengeLine>, Without<PlayingAs>);
 
 #[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 fn refresh(
     screen: Res<Screen>,
     mut root: Single<&mut Visibility, With<StartScreen>>,
     mut bests_text: Query<(&SongBest, &mut Text), NotOtherLines>,
-    mut challenge_line: Single<&mut Text, (With<ChallengeLine>, Without<ModeHint>)>,
-    mut hint: Single<&mut Text, (With<ModeHint>, Without<PlayingAs>)>,
+    mut challenge_line: Single<&mut Text, With<ChallengeLine>>,
     mut playing_as: Single<&mut Text, (With<PlayingAs>, Without<ChallengeLine>)>,
     profile: Res<Profile>,
     titles: Res<Titles>,
@@ -435,10 +402,4 @@ fn refresh(
     if playing_as.0 != who {
         playing_as.0 = who;
     }
-    hint.0 = match transport.mode {
-        PlayMode::Listen => "Listen: watch and hear the song; nothing is scored.",
-        PlayMode::Wait => "Wait: the music waits until you play each right note.",
-        PlayMode::Play => "Play: keep up in time; scored and graded.",
-    }
-    .to_owned();
 }

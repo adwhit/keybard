@@ -34,9 +34,8 @@ just snapshot-book flash-cards     # the chord book (or its flash cards) offscre
 just listen twinkle                # render the song to target/twinkle.wav
 ```
 
-`just run` opens on the start screen: click a song, a mode (Play, the
-default, then Listen or Wait) and which hands you'll play, toggle sight-reading or the metronome, then
-**Start** (or press Enter). Escape during a song comes back to it, and Escape
+`just run` opens on the start screen: click a song, set it up in the
+settings panel beside the song list, then **Start** (or press Enter). Escape during a song comes back to it, and Escape
 there quits. Giving a song, MIDI file, `--mode`, `--loop` or `--autopilot` on
 the command line goes straight into the song (`--start-screen` opens the start
 screen anyway). Everything can be driven with the mouse: the results card has
@@ -53,17 +52,30 @@ press buttons that are on screen, so mid-song they're just notes. The start
 screen leaves the piano in view and names what you're holding ("You're
 playing Csus4 (no button)").
 
+### The settings panel
+
+One settings panel, the same everywhere: beside the song list on the start
+screen, on the pause panel, and behind the **Settings** button on the results
+card. It has:
+
+- **Speed:** **Slower** (Fsus4) and **Faster** (Gsus4), with the current
+  speed between them.
+- **Mode:** **Play** (A), **Listen** (D) and **Wait** (E), with a line saying
+  what the chosen mode does.
+- **Hands:** **Both hands** (Dm), **Right hand** (Em) and **Left hand** (Bm).
+- **View:** **Sight-reading** (A♯) and **Bar labels** (G♯).
+- **Sound:** **Metronome** (D♯) and **Mute MIDI keyboard** (F♯).
+
 ### Pausing from the piano
 
 Hold three neighbouring keys together (C, C♯ and D, say, in any octave) to
 pause a song; do it again to carry on. Nothing in a song asks for that
 cluster, and its notes are never counted as wrong notes, so pausing costs no
 score or combo. While paused (by the cluster or Space) a panel over the song
-offers **Resume** (C), **Restart** (Cm), **Next song** (G), **Start screen**
-(Am), **Slower** (Fm) and **Faster** (Gm) with the current speed between
-them, the modes and hands, and the loop, metronome, sight-reading, bar label
-and MIDI mute toggles, each pressed by its chord. Speed, mode and hands can
-all be changed without leaving the song or touching the computer.
+offers **Resume** (C), **Restart** (Cm), **Loop 4 bars** (F), **Next song**
+(G) and **Start screen** (Am), above the settings panel, each pressed by its
+chord. Speed, mode and hands can all be changed without leaving the song or
+touching the computer.
 
 The **Chord book** (start screen, chord G, or F8) has a page for each of the
 24 major and minor triads, easiest first: the chord's notes and makeup, its
@@ -251,8 +263,9 @@ strip of cells shows each bar's accuracy from red to green, and the card names
 your weakest 4-bar stretch: press F3 there to start drilling it in a loop.
 Coaching lines underneath give accuracy for each hand, your timing tendency
 ("You rush: hits average 34 ms early") and the notes you missed most.
-**Settings** (B major) opens the pause panel's speed, mode, hands and option
-buttons beside the results, so you can change them before **Play again**.
+**Settings** (B major) opens the settings panel below the results (the
+coaching and unlock lines fold away to make room), so you can change them
+before **Play again**.
 Picking a mode there waits for Play again rather than restarting at once.
 Bests are saved per player (see Players below).
 Headless and snapshot runs never touch your bests.

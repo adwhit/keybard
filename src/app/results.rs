@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use tracing::{info, warn};
 
 use super::controls::Control;
-use super::settings_panel::{LoopButton, spawn_settings};
+use super::settings_panel::spawn_settings_panel;
 use super::transport::{PlayState, Transport};
 use super::widgets::button;
 use super::{ActiveSong, Judge, Phase, palette};
@@ -77,9 +77,15 @@ pub struct BarCell(pub usize);
 #[derive(Component)]
 pub struct ResultsCard;
 
-/// The settings beside the results, shown by the card's Settings button.
+/// The card's settings panel, below the results, shown by its Settings
+/// button.
 #[derive(Component)]
 pub struct SettingsColumn;
+
+/// A line of detail on the results card (coaching, unlocks, the timing
+/// breakdown), folded away while the settings are open so they fit below.
+#[derive(Component)]
+struct ResultDetail;
 
 /// Whether the results card shows its settings.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -94,19 +100,20 @@ impl ResultsSettings {
         self == Self::Shown
     }
 
-    /// The card's left and right inset: wider to fit the settings beside.
-    fn inset(self) -> Val {
-        match self {
-            Self::Hidden => Val::Percent(25.0),
-            Self::Shown => Val::Percent(4.0),
-        }
-    }
-
-    /// Out of the layout and, so their chords can't press them, hidden.
+    /// The settings column: out of the layout and, so their chords can't
+    /// press them, hidden.
     fn display(self) -> (Display, Visibility) {
         match self {
             Self::Hidden => (Display::None, Visibility::Hidden),
             Self::Shown => (Display::Flex, Visibility::Inherited),
+        }
+    }
+
+    /// The detail lines make way for the settings.
+    fn details(self) -> (Display, Visibility) {
+        match self {
+            Self::Hidden => Self::Shown.display(),
+            Self::Shown => Self::Hidden.display(),
         }
     }
 }
@@ -310,30 +317,32 @@ fn toggle_settings(mut controls: MessageReader<Control>, mut settings: ResMut<Re
         });
 }
 
-/// The settings column, not the card around it.
-type SettingsOnly = (With<SettingsColumn>, Without<ResultsCard>);
+/// The settings column, not the detail lines.
+type SettingsOnly = (With<SettingsColumn>, Without<ResultDetail>);
+/// The detail lines, not the settings.
+type DetailsOnly = (With<ResultDetail>, Without<SettingsColumn>);
 
-/// Widen the card and show the settings column, or put them away.
-fn lay_out_settings(
-    settings: Res<ResultsSettings>,
-    mut cards: Query<&mut Node, (With<ResultsCard>, Without<SettingsColumn>)>,
-    mut columns: Query<(&mut Node, &mut Visibility), SettingsOnly>,
+fn show<F: bevy::ecs::query::QueryFilter>(
+    nodes: &mut Query<(&mut Node, &mut Visibility), F>,
+    (display, visibility): (Display, Visibility),
 ) {
-    let inset = settings.inset();
-    cards
-        .iter_mut()
-        .filter(|card| card.left != inset || card.right != inset)
-        .for_each(|mut card| {
-            card.left = inset;
-            card.right = inset;
-        });
-    let (display, visibility) = settings.display();
-    columns.iter_mut().for_each(|(mut column, mut shown)| {
-        if column.display != display {
-            column.display = display;
+    nodes.iter_mut().for_each(|(mut node, mut shown)| {
+        if node.display != display {
+            node.display = display;
         }
         shown.set_if_neq(visibility);
     });
+}
+
+/// Show the settings below the results, folding away the details to make
+/// room, or put them away.
+fn lay_out_settings(
+    settings: Res<ResultsSettings>,
+    mut columns: Query<(&mut Node, &mut Visibility), SettingsOnly>,
+    mut details: Query<(&mut Node, &mut Visibility), DetailsOnly>,
+) {
+    show(&mut columns, settings.display());
+    show(&mut details, settings.details());
 }
 
 fn refresh_gallery(
@@ -475,10 +484,9 @@ fn spawn_card(
                 // Near the top: the notation above is empty once the song ends.
                 top: Val::Percent(3.0),
                 padding: UiRect::all(Val::Px(16.0)),
-                flex_direction: FlexDirection::Row,
-                justify_content: JustifyContent::Center,
-                align_items: AlignItems::Start,
-                column_gap: Val::Px(28.0),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(14.0),
                 border: UiRect::all(Val::Px(2.0)),
                 ..default()
             },
@@ -491,34 +499,18 @@ fn spawn_card(
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(6.0),
-                // Gives way to the settings: its buttons wrap instead.
-                flex_shrink: 1.0,
-                min_width: Val::Px(0.0),
                 ..default()
             })
             .with_children(|column| {
                 spawn_results(column, result, practice, unlocked, has_next_song)
             });
-            card.spawn((
-                SettingsColumn,
-                Visibility::Hidden,
-                Node {
-                    display: Display::None,
-                    flex_direction: FlexDirection::Column,
-                    flex_shrink: 0.0,
-                    align_items: AlignItems::Start,
-                    row_gap: Val::Px(14.0),
-                    padding: UiRect::left(Val::Px(28.0)),
-                    border: UiRect::left(Val::Px(1.0)),
-                    ..default()
-                },
-                BorderColor::all(palette::BUTTON_BORDER),
-            ))
-            .with_children(|column| {
-                column.spawn(text("SETTINGS", 20.0, palette::timing(Timing::Perfect)));
-                spawn_settings(column, LoopButton::Omitted);
-            });
+            spawn_settings_panel(card, Display::None).insert((SettingsColumn, Visibility::Hidden));
         });
+}
+
+/// A line of detail: folded away while the settings are open.
+fn detail(card: &mut ChildSpawnerCommands, bundle: impl Bundle) {
+    card.spawn((ResultDetail, bundle));
 }
 
 /// The grade, score and advice: the card's main column.
@@ -560,24 +552,29 @@ fn spawn_results(
         .collect::<Vec<_>>()
         .join("   ");
     card.spawn(text(grade_label, 96.0, grade_color));
-    card.spawn(text(full_combo, 18.0, palette::timing(Timing::Perfect)));
+    detail(
+        card,
+        text(full_combo, 18.0, palette::timing(Timing::Perfect)),
+    );
     match result.challenge {
         ChallengeOutcome::Completed { streak } => {
-            card.spawn(text("DAILY CHALLENGE COMPLETE!", 18.0, palette::FIRE));
+            detail(card, text("DAILY CHALLENGE COMPLETE!", 18.0, palette::FIRE));
             if streak > 1 {
-                card.spawn(text(
-                    format!("{streak}-day challenge streak"),
-                    14.0,
-                    palette::FIRE,
-                ));
+                detail(
+                    card,
+                    text(
+                        format!("{streak}-day challenge streak"),
+                        14.0,
+                        palette::FIRE,
+                    ),
+                );
             }
         }
         ChallengeOutcome::AlreadyDone => {
-            card.spawn(text(
-                "Daily challenge already done today",
-                13.0,
-                palette::HUD_DIM,
-            ));
+            detail(
+                card,
+                text("Daily challenge already done today", 13.0, palette::HUD_DIM),
+            );
         }
         ChallengeOutcome::NotMet => {}
     }
@@ -588,13 +585,16 @@ fn spawn_results(
         15.0,
         palette::HUD_TEXT,
     ));
-    card.spawn(text(tiers, 13.0, palette::HUD_DIM));
-    card.spawn(Node {
-        flex_direction: FlexDirection::Row,
-        column_gap: Val::Px(2.0),
-        margin: UiRect::vertical(Val::Px(4.0)),
-        ..default()
-    })
+    detail(card, text(tiers, 13.0, palette::HUD_DIM));
+    card.spawn((
+        ResultDetail,
+        Node {
+            flex_direction: FlexDirection::Row,
+            column_gap: Val::Px(2.0),
+            margin: UiRect::vertical(Val::Px(4.0)),
+            ..default()
+        },
+    ))
     .with_children(|strip| {
         result.bars.iter().enumerate().for_each(|(i, accuracy)| {
             strip.spawn((
@@ -615,35 +615,44 @@ fn spawn_results(
         ),
         None => "Every bar perfect!".to_owned(),
     };
-    card.spawn(text(advice, 14.0, palette::HUD_TEXT));
+    detail(card, text(advice, 14.0, palette::HUD_TEXT));
     result.insights.summary().into_iter().for_each(|line| {
-        card.spawn(text(line, 13.0, palette::timing(Timing::Great)));
+        detail(card, text(line, 13.0, palette::timing(Timing::Great)));
     });
-    card.spawn(text(
-        format!(
-            "{} · {} min practised today",
-            practice.streak_label(),
-            practice.minutes_today()
+    detail(
+        card,
+        text(
+            format!(
+                "{} · {} min practised today",
+                practice.streak_label(),
+                practice.minutes_today()
+            ),
+            13.0,
+            palette::FIRE,
         ),
-        13.0,
-        palette::FIRE,
-    ));
+    );
     result.new_achievements.iter().for_each(|a| {
-        card.spawn(text(
-            format!("UNLOCKED  {}  -  {}", a.title(), a.description()),
-            14.0,
-            palette::timing(Timing::Perfect),
-        ));
+        detail(
+            card,
+            text(
+                format!("UNLOCKED  {}  -  {}", a.title(), a.description()),
+                14.0,
+                palette::timing(Timing::Perfect),
+            ),
+        );
     });
-    card.spawn(text(
-        format!(
-            "Achievements {}/{}",
-            unlocked.achievements.count(),
-            Achievement::ALL.len()
+    detail(
+        card,
+        text(
+            format!(
+                "Achievements {}/{}",
+                unlocked.achievements.count(),
+                Achievement::ALL.len()
+            ),
+            12.0,
+            palette::HUD_DIM,
         ),
-        12.0,
-        palette::HUD_DIM,
-    ));
+    );
     card.spawn(Node {
         flex_direction: FlexDirection::Row,
         flex_wrap: FlexWrap::Wrap,
