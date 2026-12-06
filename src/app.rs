@@ -36,7 +36,7 @@ mod snapshot;
 pub mod songs;
 mod textures;
 pub mod transport;
-mod widgets;
+pub mod widgets;
 
 use std::time::Duration;
 

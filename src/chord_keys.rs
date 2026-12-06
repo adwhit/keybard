@@ -170,6 +170,15 @@ impl ChordKey {
         })
     }
 
+    /// Whether the held notes are on the way to this chord: its root is held
+    /// and every held note belongs to it. Holding C hints at C, Cm and
+    /// Csus4; adding E narrows that to C.
+    pub fn is_hinted_by(self, held: &[MidiNote]) -> bool {
+        let tones = self.pitch_classes();
+        held.iter().any(|n| n.pitch_class() == self.root)
+            && held.iter().all(|n| tones.contains(&n.pitch_class()))
+    }
+
     /// Whether the held notes are exactly this chord: each of its pitch
     /// classes, in any octave, and nothing else.
     pub fn matches(self, held: &[MidiNote]) -> bool {

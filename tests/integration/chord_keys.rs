@@ -17,6 +17,35 @@ fn a_chord_matches_in_any_octave_or_inversion() {
 }
 
 #[test]
+fn holding_a_root_hints_at_the_chords_built_on_it() {
+    let c = ChordKey::major(PitchClass::C);
+    let cm = ChordKey::minor(PitchClass::C);
+    let am = ChordKey::minor(PitchClass::A);
+    assert!(!c.is_hinted_by(&[]), "nothing held, nothing hinted");
+    // C alone: every chord on C, not chords that merely contain C.
+    assert!(c.is_hinted_by(&notes(&[60])));
+    assert!(cm.is_hinted_by(&notes(&[48])), "any octave");
+    assert!(ChordKey::sus4(PitchClass::C).is_hinted_by(&notes(&[60])));
+    assert!(
+        !am.is_hinted_by(&notes(&[60])),
+        "C is in Am, but not its root"
+    );
+    // C then E: only the chords with both, on a held root.
+    let c_e = notes(&[60, 64]);
+    assert!(c.is_hinted_by(&c_e));
+    assert!(!cm.is_hinted_by(&c_e), "Cm has E flat");
+    assert!(!am.is_hinted_by(&c_e), "A isn't held");
+    // E then C (an inversion) still hints C.
+    assert!(c.is_hinted_by(&notes(&[52, 60])));
+    // The whole chord hints it too.
+    assert!(c.is_hinted_by(&notes(&[60, 64, 67])));
+    assert!(
+        !c.is_hinted_by(&notes(&[60, 61])),
+        "a note outside the chord"
+    );
+}
+
+#[test]
 fn a_chord_needs_exactly_its_notes() {
     let c = ChordKey::major(PitchClass::C);
     assert!(!c.matches(&notes(&[60, 64])), "missing the fifth");

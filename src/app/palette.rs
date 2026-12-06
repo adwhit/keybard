@@ -47,6 +47,8 @@ pub const BUTTON_SHADOW: Color = Color::srgb(0.05, 0.05, 0.08);
 pub const DRILL_CONTEXT: Color = Color::srgba(0.55, 0.55, 0.60, 0.45);
 /// The chord shortcut tag in a button's corner.
 pub const CHORD_BADGE: Color = Color::srgb(1.0, 0.80, 0.30);
+/// A chord badge whose chord the held keys are heading for.
+pub const CHORD_HINT: Color = Color::srgb(0.50, 0.85, 1.0);
 pub const KEY_LABEL: Color = Color::srgb(0.45, 0.45, 0.50);
 pub const HUD_TEXT: Color = Color::srgb(0.85, 0.85, 0.88);
 pub const HUD_DIM: Color = Color::srgb(0.50, 0.50, 0.56);

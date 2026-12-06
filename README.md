@@ -47,8 +47,11 @@ Buttons can also be pressed by playing a chord, so you never need to leave
 the piano: each one shows its chord in a small gold badge (Start and Play
 again are C, Next song G, Drill F, Start screen Am; songs, modes, hands and
 options have their own). Any octave or inversion works, from a MIDI keyboard
-or the computer keys; release everything before the next chord. Chords only
-press buttons that are on screen, so mid-song they're just notes. The start
+or the computer keys; release everything before the next chord. While you
+hold keys, the badges of the chords you're heading for turn light blue: hold
+a root (C) and every chord on it lights (C, Cm, Csus4); add another note (E)
+and only the chords with both stay lit. Chords only press buttons that are
+on screen, so mid-song they're just notes. The start
 screen leaves the piano in view and names what you're holding ("You're
 playing Csus4 (no button)").
 

@@ -369,3 +369,51 @@ fn the_start_screen_names_what_you_play() {
     h.frames(1);
     assert_eq!(readout(&mut h), None);
 }
+
+/// Whether `control`'s chord badge is lit as a hint.
+fn badge_lit(h: &mut Harness, control: Control) -> bool {
+    use keybard::app::palette;
+    use keybard::app::widgets::ChordBadge;
+    let world = h.app.world_mut();
+    let buttons: Vec<Entity> = world
+        .query::<(Entity, &ControlButton)>()
+        .iter(world)
+        .filter(|(_, b)| b.0 == control)
+        .map(|(e, _)| e)
+        .collect();
+    let mut badges = world.query_filtered::<(&ChildOf, &BackgroundColor), With<ChordBadge>>();
+    let lit: Vec<bool> = badges
+        .iter(world)
+        .filter(|(parent, _)| buttons.contains(&parent.parent()))
+        .map(|(_, fill)| fill.0 == palette::CHORD_HINT)
+        .collect();
+    assert_eq!(lit.len(), 1, "{control:?} has one badge");
+    lit[0]
+}
+
+#[test]
+fn holding_a_root_lights_the_badges_of_chords_on_it() {
+    let mut h = on_start_screen();
+    h.frames(2);
+    let start = Control::StartSong; // C
+    let first_song = Control::SelectSong(0); // Cm
+    let chord_book = Control::OpenChordBook; // G
+    [start, first_song, chord_book]
+        .into_iter()
+        .for_each(|c| assert!(!badge_lit(&mut h, c), "{c:?} dark at first"));
+
+    h.midi(60, KeyEdge::Down);
+    h.frames(2);
+    assert!(badge_lit(&mut h, start), "C");
+    assert!(badge_lit(&mut h, first_song), "Cm");
+    assert!(!badge_lit(&mut h, chord_book), "G isn't on C");
+
+    h.midi(64, KeyEdge::Down);
+    h.frames(2);
+    assert!(badge_lit(&mut h, start), "C has C and E");
+    assert!(!badge_lit(&mut h, first_song), "Cm has no E");
+
+    [60, 64].into_iter().for_each(|p| h.midi(p, KeyEdge::Up));
+    h.frames(2);
+    assert!(!badge_lit(&mut h, start), "dark again once let go");
+}

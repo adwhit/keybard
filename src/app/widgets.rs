@@ -5,19 +5,21 @@ use bevy::prelude::*;
 
 use super::controls::{Control, ControlButton};
 use super::falling::View;
-use super::input::MidiEcho;
+use super::input::{HeldKeys, MidiEcho};
 use super::results::ResultsSettings;
 use super::section::SectionLoop;
 use super::songs::Playlist;
 use super::transport::{Metronome, Transport};
 use super::{Judge, Phase, fonts, palette};
+use crate::chord_keys::ChordKey;
+use crate::music::MidiNote;
 
 /// A button sending `control`, with a text label and, if the command has a
 /// chord shortcut, a badge naming it.
 pub fn button(control: Control, label: impl Into<String>, size: f32) -> impl Bundle {
     (
         ControlButton(control),
-        ChordBadges(control.chord().map(|c| c.label())),
+        ChordBadges(control.chord()),
         PickingInteraction::default(),
         Node {
             padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
@@ -76,18 +78,19 @@ pub fn section_label(value: &str) -> impl Bundle {
 
 /// The chord to badge a button with, added once the button exists.
 #[derive(Component, Debug, Clone)]
-struct ChordBadges(Option<String>);
+struct ChordBadges(Option<ChordKey>);
 
-/// The little chord name in a button's corner.
+/// The little chord name in a button's corner. It lights up while the held
+/// keys are heading for its chord.
 #[derive(Component, Debug)]
-pub struct ChordBadge;
+pub struct ChordBadge(ChordKey);
 
 /// Badges go on as soon as a button exists, so no frame shows it bare.
 fn add_badge(added: On<Add<ChordBadges>>, badges: Query<&ChordBadges>, mut commands: Commands) {
     let button = added.entity;
     if let Ok(ChordBadges(Some(chord))) = badges.get(button) {
         commands.entity(button).with_child((
-            ChordBadge,
+            ChordBadge(*chord),
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(-7.0),
@@ -98,7 +101,7 @@ fn add_badge(added: On<Add<ChordBadges>>, badges: Query<&ChordBadges>, mut comma
             },
             BackgroundColor(palette::CHORD_BADGE),
             children![(
-                Text::new(chord.clone()),
+                Text::new(chord.label()),
                 fonts::bold(11.0),
                 TextColor(palette::DARK_INK),
             )],
@@ -156,7 +159,22 @@ impl Settings {
 
 pub fn plugin(app: &mut App) {
     app.add_observer(add_badge)
-        .add_systems(Update, style_buttons.in_set(Phase::Present));
+        .add_systems(Update, (style_buttons, hint_badges).in_set(Phase::Present));
+}
+
+/// Light the badges of the chords the held keys are heading for: hold a
+/// root and every chord on it lights; add a note and only those with it
+/// stay lit.
+fn hint_badges(held: Res<HeldKeys>, mut badges: Query<(&ChordBadge, &mut BackgroundColor)>) {
+    let held: Vec<MidiNote> = held.0.iter().copied().collect();
+    badges.iter_mut().for_each(|(badge, mut fill)| {
+        let wanted = if badge.0.is_hinted_by(&held) {
+            palette::CHORD_HINT
+        } else {
+            palette::CHORD_BADGE
+        };
+        fill.set_if_neq(BackgroundColor(wanted));
+    });
 }
 
 #[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
