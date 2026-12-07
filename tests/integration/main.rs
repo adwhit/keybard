@@ -10,6 +10,7 @@ mod drill;
 mod dynamics;
 mod fingering;
 mod glyph;
+mod icon;
 mod key;
 mod layout;
 mod midi_file;

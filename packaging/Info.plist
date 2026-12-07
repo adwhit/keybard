@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Keybard.app's Info.plist. `just bundle` fills in __VERSION__ from
+     Cargo.toml. No usage-description keys: CoreMIDI input and audio output
+     need no permission prompt (only a microphone or camera would). -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Keybard</string>
+    <key>CFBundleDisplayName</key>
+    <string>Keybard</string>
+    <key>CFBundleIdentifier</key>
+    <string>local.keybard</string>
+    <key>CFBundleExecutable</key>
+    <string>keybard</string>
+    <key>CFBundleIconFile</key>
+    <string>Keybard</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>CFBundleVersion</key>
+    <string>__VERSION__</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.music</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSSupportsAutomaticGraphicsSwitching</key>
+    <true/>
+</dict>
+</plist>

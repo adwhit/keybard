@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- keybard's app icon: a C major chord falling onto an octave of keys.
+       Colours come from src/app/palette.rs. Rendered by src/icon.rs (Dock
+       icon) and `just bundle` (Keybard.icns); edit this file, not a PNG. -->
+  <defs>
+    <!-- The tile, inset on the macOS icon grid so it sits well in the Dock. -->
+    <clipPath id="tile">
+      <rect x="100" y="100" width="824" height="824" rx="185"/>
+    </clipPath>
+    <!-- BACKDROP_GLOW over BACKGROUND, fading down to the keys. -->
+    <linearGradient id="backdrop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2152"/>
+      <stop offset="0.75" stop-color="#0b0c16"/>
+    </linearGradient>
+    <!-- Bars fade in at the top, as if falling out of the dark. -->
+    <linearGradient id="left-hand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5294fa" stop-opacity="0.25"/>
+      <stop offset="0.45" stop-color="#5294fa"/>
+    </linearGradient>
+    <linearGradient id="right-hand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c773db" stop-opacity="0.25"/>
+      <stop offset="0.45" stop-color="#c773db"/>
+    </linearGradient>
+    <!-- The burst where a bar meets the hit line. -->
+    <radialGradient id="spark">
+      <stop offset="0" stop-color="#f0c7ff" stop-opacity="0.95"/>
+      <stop offset="0.35" stop-color="#bdadff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#9e1f47" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#backdrop)"/>
+
+    <!-- Lanes for the black keys. -->
+    <g fill="#000000" fill-opacity="0.22">
+      <rect x="181.7" y="100" width="72" height="560"/>
+      <rect x="299.4" y="100" width="72" height="560"/>
+      <rect x="534.9" y="100" width="72" height="560"/>
+      <rect x="652.6" y="100" width="72" height="560"/>
+      <rect x="770.3" y="100" width="72" height="560"/>
+    </g>
+
+    <!-- Falling bars: C (left hand) and E (right hand) land together,
+         G (right hand) is on its way to complete the chord. -->
+    <rect x="113.9" y="440" width="90" height="226" rx="20" fill="url(#left-hand)"/>
+    <rect x="349.3" y="300" width="90" height="366" rx="20" fill="url(#right-hand)"/>
+    <rect x="584.7" y="150" width="90" height="330" rx="20" fill="url(#right-hand)"/>
+
+    <!-- One octave of keys, C to B. C and E are lit by the bars. -->
+    <rect x="100" y="660" width="824" height="264" fill="#f7f7f2"/>
+    <rect x="100" y="660" width="117.7" height="264" fill="#9eccff"/>
+    <rect x="335.4" y="660" width="117.7" height="264" fill="#f0c7ff"/>
+    <g fill="#8e8aa8">
+      <rect x="215.7" y="660" width="4" height="264"/>
+      <rect x="333.4" y="660" width="4" height="264"/>
+      <rect x="451.1" y="660" width="4" height="264"/>
+      <rect x="568.9" y="660" width="4" height="264"/>
+      <rect x="686.6" y="660" width="4" height="264"/>
+      <rect x="804.3" y="660" width="4" height="264"/>
+    </g>
+    <g fill="#121214">
+      <rect x="181.7" y="660" width="72" height="160" rx="8"/>
+      <rect x="299.4" y="660" width="72" height="160" rx="8"/>
+      <rect x="534.9" y="660" width="72" height="160" rx="8"/>
+      <rect x="652.6" y="660" width="72" height="160" rx="8"/>
+      <rect x="770.3" y="660" width="72" height="160" rx="8"/>
+    </g>
+
+    <!-- The hit line, glowing where the chord lands. -->
+    <rect x="100" y="652" width="824" height="14" fill="#b39eff"/>
+    <ellipse cx="158.9" cy="659" rx="120" ry="70" fill="url(#spark)"/>
+    <ellipse cx="394.3" cy="659" rx="120" ry="70" fill="url(#spark)"/>
+  </g>
+
+  <!-- A fine edge so the tile holds its shape on dark Docks. -->
+  <rect x="102" y="102" width="820" height="820" rx="183" fill="none"
+        stroke="#3d3f6b" stroke-width="4"/>
+</svg>

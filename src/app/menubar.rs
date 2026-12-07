@@ -63,6 +63,8 @@ fn submenu(title: &str, items: &[&dyn IsMenuItem]) -> Submenu {
 fn install(world: &mut World) {
     // Only ever try once, even if building the menus fails.
     world.insert_resource(Installed);
+    // Bevy's window icon does nothing on macOS: the Dock shows the app's.
+    crate::icon::set_dock_icon();
     let titles = world.resource::<Titles>().0.clone();
     let mut checks = Vec::new();
     let separator = PredefinedMenuItem::separator;

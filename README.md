@@ -353,6 +353,30 @@ HUD shows which device is connected, or why none is. Keyboards can be plugged
 in or out while the app runs: it checks for ports every second, connects when
 the chosen one appears and goes back to waiting when it's unplugged.
 
+## Installing (macOS)
+
+```bash
+just install    # build Keybard.app and copy it into ~/Applications
+just uninstall  # remove it again
+```
+
+`just install` runs `just bundle` first. That does a release build and
+assembles `target/Keybard.app` from `packaging/Info.plist` (bundle id
+`local.keybard`, version taken from `Cargo.toml`) and the icon. It ad-hoc
+signs the app, then checks it with `packaging/verify-bundle.sh` without
+launching it. If a copy is running, `just install` quits it before
+replacing it. Fonts are compiled into the binary, so the app needs no
+assets folder. Players and saves stay in
+`~/Library/Application Support/keybard`, whether you run the app or use
+`cargo run`, and uninstalling leaves them alone. No permission prompts are
+needed, because MIDI input and sound output aren't protected.
+
+The icon is drawn in `assets/icon.svg`: a C major chord falling onto an
+octave of keys, in the app's palette. `just icon` renders it into
+`target/Keybard.iconset` so you can look at it, and `just bundle` turns that
+into `Keybard.icns`. Run outside the bundle, the app sets the same icon in
+the Dock itself.
+
 ## Development
 
 ```bash
