@@ -6,11 +6,11 @@ A falling-bars piano trainer in the style of Synthesia, written in Rust with
 ```
 ┌──────────────────────────────────────────────┐
 │  𝄞 ═══ grand staff, notes scroll ← to the    │  notation
-│  𝄢 ═══ red playhead                          │
+│  𝄢 ═══ burgundy playhead                     │
 ├──────────────────────────────────────────────┤
 │      ▮        ▮                              │
 │   ▮  ▮    ▮   ▮     falling bars             │  falling area
-│   ▮       ▮         (green = right hand,     │
+│   ▮       ▮         (orchid = right hand,    │
 │                      blue = left hand)       │
 ├━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┤  hit line
 │ ▌▌ ▌▌▌ ▌▌ ▌▌▌ ▌▌ ▌▌▌   piano keys            │  keyboard
@@ -241,8 +241,8 @@ names, fingers, names, off), beside each notehead in the notation, and as a
 large digit on a key while its note is about to land or is sounding.
 
 Where the hand has to move (a thumb-under, a finger crossing over the thumb,
-or a jump to a new five-finger position), the bar gets an amber strip along
-its bottom edge and its finger number on an amber badge, so you can see shifts
+or a jump to a new five-finger position), the bar gets a yellow strip along
+its bottom edge and its finger number on a yellow badge, so you can see shifts
 coming. Finger digits switch between dark and light ink to stay readable on
 every bar colour.
 
@@ -408,7 +408,8 @@ Layout:
 - `src/app/fonts.rs`: Fira Sans (regular and bold, from `assets/fonts`, SIL
   Open Font License) compiled in for all text
 - `src/app/palette.rs`: every colour. Deep navy and indigo surfaces, lavender
-  headings, purple for the selected or main button, burgundy for streak heat,
+  headings, purple for the selected or main button, blue left hand and
+  orchid right hand, burgundy for streak heat,
   and yellow kept for emphasis (chord badges, Perfect hits, an S grade);
   `src/app/widgets.rs` draws buttons as plain outlined rectangles
 

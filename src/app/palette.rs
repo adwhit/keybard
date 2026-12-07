@@ -27,7 +27,7 @@ pub const STAFF_LINE: Color = Color::srgb(0.35, 0.35, 0.38);
 pub const PLAYHEAD: Color = Color::srgb(0.62, 0.12, 0.28);
 pub const GUIDE: Color = Color::srgb(0.11, 0.11, 0.19);
 pub const BAR_LINE: Color = Color::srgb(0.17, 0.16, 0.28);
-pub const HIT_LINE: Color = Color::srgb(0.92, 0.44, 0.64);
+pub const HIT_LINE: Color = Color::srgb(0.70, 0.62, 1.0);
 pub const MISSED: Color = Color::srgb(0.86, 0.22, 0.34);
 pub const WHITE_KEY: Color = Color::srgb(0.97, 0.97, 0.95);
 pub const BLACK_KEY: Color = Color::srgb(0.07, 0.07, 0.08);
@@ -38,7 +38,8 @@ pub const TOUCH_CUE: Color = Color::srgb(0.80, 0.70, 1.0);
 /// Text drawn on light and dark surfaces.
 pub const DARK_INK: Color = Color::srgb(0.04, 0.04, 0.06);
 pub const LIGHT_INK: Color = Color::srgb(0.97, 0.97, 0.95);
-pub const PRESSED: Color = Color::srgb(0.88, 0.50, 0.96);
+/// A stray key, and the "try E4" hint pointing at the right one.
+pub const PRESSED: Color = HIGHLIGHT;
 /// Cards and panels floating over the game.
 pub const PANEL: Color = Color::srgba(0.07, 0.07, 0.13, 0.96);
 /// Clickable buttons.
@@ -64,7 +65,7 @@ pub const PROGRESS_FILL: Color = Color::srgb(0.52, 0.48, 0.92);
 
 pub fn hand(hand: Hand) -> Color {
     match hand {
-        Hand::Right => Color::srgb(0.30, 0.82, 0.48),
+        Hand::Right => Color::srgb(0.78, 0.45, 0.86),
         Hand::Left => Color::srgb(0.32, 0.58, 0.98),
     }
 }
@@ -72,7 +73,7 @@ pub fn hand(hand: Hand) -> Color {
 /// Bars and keys while their note is sounding.
 pub fn hand_lit(hand: Hand) -> Color {
     match hand {
-        Hand::Right => Color::srgb(0.62, 1.0, 0.72),
+        Hand::Right => Color::srgb(0.94, 0.78, 1.0),
         Hand::Left => Color::srgb(0.62, 0.80, 1.0),
     }
 }
@@ -114,7 +115,7 @@ const DYNAMICS_SPREAD: f32 = 0.4;
 /// Bars that have finished playing.
 pub fn hand_played(hand: Hand) -> Color {
     match hand {
-        Hand::Right => Color::srgb(0.16, 0.36, 0.24),
+        Hand::Right => Color::srgb(0.34, 0.18, 0.40),
         Hand::Left => Color::srgb(0.16, 0.26, 0.46),
     }
 }
