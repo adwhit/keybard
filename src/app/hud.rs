@@ -302,7 +302,7 @@ fn chip(label: String, color: Color) -> impl Bundle {
         Node {
             padding: UiRect::axes(Val::Px(8.0), Val::Px(2.0)),
             border: UiRect::all(Val::Px(1.0)),
-            border_radius: BorderRadius::all(Val::Px(10.0)),
+            border_radius: BorderRadius::all(Val::Px(3.0)),
             ..default()
         },
         BackgroundColor(color.with_alpha(0.18)),
@@ -323,7 +323,7 @@ fn update_chips(
     echo: Res<MidiEcho>,
     mut shown: Local<Vec<(String, Color)>>,
 ) {
-    let accent = palette::timing(Timing::Perfect);
+    let accent = palette::ACCENT;
     let plain = palette::HUD_TEXT;
     let wanted: Vec<(String, Color)> = [
         Some((transport.mode().label().to_uppercase(), accent)),
@@ -479,7 +479,7 @@ fn update_combo(
     text.0 = format!("{combo}");
     // Gets bolder as the multiplier climbs.
     let mult = judge.0.score().multiplier() as f32;
-    let tint = palette::HUD_TEXT.mix(&palette::timing(Timing::Perfect), (mult - 1.0) / 3.0);
+    let tint = palette::HUD_TEXT.mix(&palette::ACCENT, (mult - 1.0) / 3.0);
     // A faint count in the background with a slight nudge on each hit, so it
     // can be glanced at without pulling the eye from the notes.
     color.0 = tint.with_alpha(0.18 + 0.1 * display.combo_pulse);

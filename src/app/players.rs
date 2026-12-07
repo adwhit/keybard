@@ -25,7 +25,6 @@ use super::{ActiveSong, Judge};
 use super::{Phase, palette};
 use crate::chord_keys::Inversion;
 use crate::layout;
-use crate::performance::Timing;
 use crate::saves::{PlayerName, SaveFile, Saves, Settings};
 
 /// The player whose saves are in use.
@@ -100,7 +99,7 @@ fn spawn_screen(mut commands: Commands) {
             (
                 Text::new("WHO'S PLAYING?"),
                 super::fonts::bold(40.0),
-                TextColor(palette::timing(Timing::Perfect)),
+                TextColor(palette::ACCENT),
             ),
             label_text(
                 "Each player keeps their own bests, streak and settings.",
@@ -155,7 +154,7 @@ fn fill_rows(
                 padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(Val::Px(4.0)),
+                border_radius: super::widgets::button_radius(),
                 ..default()
             })
             .id();

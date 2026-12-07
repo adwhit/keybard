@@ -219,7 +219,7 @@ fn spawn_screen(mut commands: Commands) {
         Visibility::Hidden,
         children![
             text(Line::Header, 14.0, palette::HUD_DIM),
-            text(Line::Name, 56.0, palette::timing(Timing::Perfect)),
+            text(Line::Name, 56.0, palette::ACCENT),
             text(Line::Position, 24.0, palette::HUD_TEXT),
             (
                 Part::Dealing,
@@ -247,7 +247,7 @@ fn spawn_screen(mut commands: Commands) {
             ),
             text(Line::Feedback, 22.0, palette::HUD_TEXT),
             text(Line::Held, 16.0, palette::CHORD_BADGE),
-            text(Line::Summary, 32.0, palette::timing(Timing::Perfect)),
+            text(Line::Summary, 32.0, palette::ACCENT),
             text(Line::Details, 16.0, palette::HUD_TEXT),
             text(Line::WorkOn, 15.0, palette::FIRE),
             (
