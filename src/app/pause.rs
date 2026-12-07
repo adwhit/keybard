@@ -23,7 +23,7 @@ use super::widgets::{button, panel_title};
 use super::{Judge, Phase, fonts, palette};
 use crate::chord_keys::pause_cluster;
 use crate::music::MidiNote;
-use crate::performance::{Performance, Timing};
+use crate::performance::Performance;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<PauseHand>()
@@ -133,12 +133,12 @@ fn spawn_panel(mut commands: Commands, playlist: Res<Playlist>) {
                         align_items: AlignItems::Start,
                         row_gap: Val::Px(14.0),
                         padding: UiRect::axes(Val::Px(28.0), Val::Px(22.0)),
-                        border: UiRect::all(Val::Px(2.0)),
-                        border_radius: BorderRadius::all(Val::Px(10.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
                         ..default()
                     },
                     BackgroundColor(palette::PANEL.with_alpha(1.0)),
-                    BorderColor::all(palette::timing(Timing::Perfect).with_alpha(0.7)),
+                    BorderColor::all(palette::ACCENT.with_alpha(0.7)),
                 ))
                 .with_children(|card| {
                     card.spawn(panel_title("PAUSED"));

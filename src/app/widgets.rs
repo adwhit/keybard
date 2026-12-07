@@ -23,14 +23,14 @@ pub fn button(control: Control, label: impl Into<String>, size: f32) -> impl Bun
         PickingInteraction::default(),
         Node {
             padding: UiRect::axes(Val::Px(14.0), Val::Px(7.0)),
-            border: BUTTON_EDGE,
+            border: UiRect::all(Val::Px(1.0)),
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            border_radius: BorderRadius::all(Val::Px(6.0)),
+            border_radius: button_radius(),
             ..default()
         },
         BackgroundColor(palette::BUTTON),
-        edge(palette::BUTTON_BORDER),
+        BorderColor::all(palette::BUTTON_BORDER),
         children![(
             Text::new(label),
             fonts::bold(size),
@@ -39,19 +39,9 @@ pub fn button(control: Control, label: impl Into<String>, size: f32) -> impl Bun
     )
 }
 
-/// A thin outline with a thick bottom, like a key that can go down.
-pub const BUTTON_EDGE: UiRect = UiRect {
-    left: Val::Px(1.0),
-    right: Val::Px(1.0),
-    top: Val::Px(1.0),
-    bottom: Val::Px(3.0),
-};
-
-fn edge(outline: Color) -> BorderColor {
-    BorderColor {
-        bottom: palette::BUTTON_SHADOW,
-        ..BorderColor::all(outline)
-    }
+/// Buttons are plain rectangles with barely softened corners.
+pub fn button_radius() -> BorderRadius {
+    BorderRadius::all(Val::Px(3.0))
 }
 
 /// The big heading on a card: "PAUSED".
@@ -59,7 +49,7 @@ pub fn panel_title(value: &str) -> impl Bundle {
     (
         Text::new(value),
         fonts::bold(36.0),
-        TextColor(palette::timing(crate::performance::Timing::Perfect)),
+        TextColor(palette::ACCENT),
     )
 }
 
@@ -151,7 +141,7 @@ impl Settings {
             Control::ToggleLoop => self.looping,
             Control::ToggleSettings => self.results_settings,
             // The main action always stands out.
-            Control::Play => true,
+            Control::Play | Control::TogglePlay => true,
             _ => false,
         }
     }
@@ -217,10 +207,10 @@ fn style_buttons(
             };
             background.set_if_neq(BackgroundColor(fill));
             let edge = if selected {
-                palette::timing(crate::performance::Timing::Perfect)
+                palette::ACCENT
             } else {
                 palette::BUTTON_BORDER
             };
-            border.set_if_neq(self::edge(edge));
+            border.set_if_neq(BorderColor::all(edge));
         });
 }

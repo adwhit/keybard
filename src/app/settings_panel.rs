@@ -9,7 +9,7 @@ use super::controls::Control;
 use super::transport::Transport;
 use super::widgets::{button, capitalise, section_label};
 use super::{Phase, fonts, palette};
-use crate::performance::{Hands, Timing, Wait};
+use crate::performance::{Hands, Wait};
 
 pub fn plugin(app: &mut App) {
     app.add_systems(Update, (show_speed, show_wait_hint).in_set(Phase::Present));
@@ -82,7 +82,7 @@ pub fn spawn_settings_panel<'a>(
             row_gap: Val::Px(10.0),
             padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
             border: UiRect::all(Val::Px(1.0)),
-            border_radius: BorderRadius::all(Val::Px(6.0)),
+            border_radius: BorderRadius::all(Val::Px(3.0)),
             ..default()
         },
         BackgroundColor(palette::PANEL),
@@ -92,7 +92,7 @@ pub fn spawn_settings_panel<'a>(
         panel.spawn((
             Text::new("SETTINGS"),
             fonts::bold(16.0),
-            TextColor(palette::timing(Timing::Perfect)),
+            TextColor(palette::ACCENT),
         ));
         panel.spawn(section(
             "SPEED",

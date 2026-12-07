@@ -20,7 +20,7 @@ use crate::chords;
 use crate::key::KeySignature;
 use crate::layout;
 use crate::music::MidiNote;
-use crate::performance::{Grade, Timing};
+use crate::performance::Grade;
 use crate::records::RecordKey;
 
 /// Which screen is showing.
@@ -170,7 +170,7 @@ fn spawn_screen(mut commands: Commands) {
             (
                 Text::new("keybard"),
                 super::fonts::bold(54.0),
-                TextColor(palette::timing(Timing::Perfect)),
+                TextColor(palette::ACCENT),
             ),
             label_text("Pick a song, then play it or listen to it.", 16.0),
             (
@@ -283,7 +283,7 @@ fn fill_song_rows(
                 padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 justify_content: JustifyContent::SpaceBetween,
-                border_radius: BorderRadius::all(Val::Px(4.0)),
+                border_radius: super::widgets::button_radius(),
                 ..default()
             })
             .with_child((SongBest(i), label_text("", 14.0)))

@@ -5,57 +5,62 @@ use crate::music::KeyColor;
 use crate::performance::{Grade, Timing};
 use crate::song::Hand;
 
-pub const BACKGROUND: Color = Color::srgb(0.055, 0.055, 0.075);
+/// Headings and the main accent: a soft lavender.
+pub const ACCENT: Color = Color::srgb(0.74, 0.68, 1.0);
+/// Yellow, kept for emphasis: chord badges, perfect hits, top grades.
+pub const HIGHLIGHT: Color = Color::srgb(1.0, 0.82, 0.36);
+
+pub const BACKGROUND: Color = Color::srgb(0.045, 0.047, 0.085);
 /// Top of the falling area's backdrop gradient.
-pub const BACKDROP_GLOW: Color = Color::srgba(0.25, 0.22, 0.45, 0.35);
+pub const BACKDROP_GLOW: Color = Color::srgba(0.24, 0.20, 0.50, 0.38);
 /// What the backdrop glow becomes at the top of a streak.
-pub const BACKDROP_FIRE: Color = Color::srgba(0.85, 0.35, 0.10, 0.55);
-pub const FIRE: Color = Color::srgb(1.0, 0.55, 0.12);
+pub const BACKDROP_FIRE: Color = Color::srgba(0.50, 0.07, 0.22, 0.60);
+/// Streaks, challenges and other "keep it going" lines: a light raspberry.
+pub const FIRE: Color = Color::srgb(0.96, 0.42, 0.55);
 /// Darker lanes under the black keys.
 pub const BLACK_LANE: Color = Color::srgba(0.0, 0.0, 0.0, 0.28);
 pub const PAPER: Color = Color::srgb(0.96, 0.94, 0.88);
 pub const INK: Color = Color::srgb(0.10, 0.10, 0.12);
 /// Noteheads you've played correctly.
-pub const PLAYED_INK: Color = Color::srgb(0.20, 0.55, 0.32);
+pub const PLAYED_INK: Color = Color::srgb(0.22, 0.34, 0.74);
 pub const STAFF_LINE: Color = Color::srgb(0.35, 0.35, 0.38);
-pub const PLAYHEAD: Color = Color::srgb(0.90, 0.30, 0.20);
-pub const GUIDE: Color = Color::srgb(0.13, 0.13, 0.17);
-pub const BAR_LINE: Color = Color::srgb(0.17, 0.17, 0.22);
-pub const HIT_LINE: Color = Color::srgb(1.0, 0.45, 0.30);
-pub const MISSED: Color = Color::srgb(0.85, 0.22, 0.22);
+pub const PLAYHEAD: Color = Color::srgb(0.62, 0.12, 0.28);
+pub const GUIDE: Color = Color::srgb(0.11, 0.11, 0.19);
+pub const BAR_LINE: Color = Color::srgb(0.17, 0.16, 0.28);
+pub const HIT_LINE: Color = Color::srgb(0.92, 0.44, 0.64);
+pub const MISSED: Color = Color::srgb(0.86, 0.22, 0.34);
 pub const WHITE_KEY: Color = Color::srgb(0.97, 0.97, 0.95);
 pub const BLACK_KEY: Color = Color::srgb(0.07, 0.07, 0.08);
 /// Hand-position shift markers on bars.
-pub const SHIFT: Color = Color::srgb(1.0, 0.78, 0.25);
+pub const SHIFT: Color = HIGHLIGHT;
 /// "softer"/"louder" coaching under hits.
 pub const TOUCH_CUE: Color = Color::srgb(0.80, 0.70, 1.0);
 /// Text drawn on light and dark surfaces.
 pub const DARK_INK: Color = Color::srgb(0.04, 0.04, 0.06);
 pub const LIGHT_INK: Color = Color::srgb(0.97, 0.97, 0.95);
-pub const PRESSED: Color = Color::srgb(1.0, 0.65, 0.15);
+pub const PRESSED: Color = Color::srgb(0.88, 0.50, 0.96);
 /// Cards and panels floating over the game.
-pub const PANEL: Color = Color::srgba(0.07, 0.07, 0.11, 0.96);
+pub const PANEL: Color = Color::srgba(0.07, 0.07, 0.13, 0.96);
 /// Clickable buttons.
-pub const BUTTON: Color = Color::srgb(0.13, 0.13, 0.18);
-pub const BUTTON_HOVER: Color = Color::srgb(0.20, 0.20, 0.28);
-pub const BUTTON_PRESSED: Color = Color::srgb(0.30, 0.26, 0.12);
-pub const BUTTON_SELECTED: Color = Color::srgb(0.26, 0.22, 0.10);
-pub const BUTTON_BORDER: Color = Color::srgb(0.26, 0.26, 0.34);
-/// The thicker lower edge that makes a button look pressable.
-pub const BUTTON_SHADOW: Color = Color::srgb(0.05, 0.05, 0.08);
+pub const BUTTON: Color = Color::srgb(0.12, 0.13, 0.23);
+pub const BUTTON_HOVER: Color = Color::srgb(0.18, 0.19, 0.33);
+pub const BUTTON_PRESSED: Color = Color::srgb(0.42, 0.12, 0.26);
+/// The setting in effect, and the main action.
+pub const BUTTON_SELECTED: Color = Color::srgb(0.27, 0.19, 0.46);
+pub const BUTTON_BORDER: Color = Color::srgb(0.24, 0.25, 0.42);
 /// Notes around a drilled section (warm-up and tail): greyed out.
 pub const DRILL_CONTEXT: Color = Color::srgba(0.55, 0.55, 0.60, 0.45);
 /// The chord shortcut tag in a button's corner.
-pub const CHORD_BADGE: Color = Color::srgb(1.0, 0.80, 0.30);
+pub const CHORD_BADGE: Color = HIGHLIGHT;
 /// A chord badge whose chord the held keys are heading for.
 pub const CHORD_HINT: Color = Color::srgb(0.50, 0.85, 1.0);
 pub const KEY_LABEL: Color = Color::srgb(0.45, 0.45, 0.50);
-pub const HUD_TEXT: Color = Color::srgb(0.85, 0.85, 0.88);
-pub const HUD_DIM: Color = Color::srgb(0.50, 0.50, 0.56);
-pub const PROGRESS_TRACK: Color = Color::srgb(0.16, 0.16, 0.20);
+pub const HUD_TEXT: Color = Color::srgb(0.86, 0.86, 0.92);
+pub const HUD_DIM: Color = Color::srgb(0.52, 0.52, 0.64);
+pub const PROGRESS_TRACK: Color = Color::srgb(0.15, 0.15, 0.25);
 /// The looped section on the progress strip.
-pub const LOOP_REGION: Color = Color::srgba(1.0, 0.84, 0.30, 0.55);
-pub const PROGRESS_FILL: Color = Color::srgb(0.55, 0.50, 0.90);
+pub const LOOP_REGION: Color = Color::srgba(1.0, 0.82, 0.36, 0.55);
+pub const PROGRESS_FILL: Color = Color::srgb(0.52, 0.48, 0.92);
 
 pub fn hand(hand: Hand) -> Color {
     match hand {
@@ -127,18 +132,18 @@ pub fn bar_accuracy(accuracy: Option<f32>) -> Color {
 
 pub fn timing(timing: Timing) -> Color {
     match timing {
-        Timing::Perfect => Color::srgb(1.0, 0.84, 0.30),
-        Timing::Great => Color::srgb(0.40, 0.88, 1.0),
-        Timing::Good => Color::srgb(0.55, 0.92, 0.55),
+        Timing::Perfect => HIGHLIGHT,
+        Timing::Great => Color::srgb(0.50, 0.74, 1.0),
+        Timing::Good => Color::srgb(0.70, 0.62, 1.0),
     }
 }
 
 pub fn grade(grade: Grade) -> Color {
     match grade {
-        Grade::S => Color::srgb(1.0, 0.84, 0.30),
-        Grade::A => Color::srgb(0.40, 0.88, 1.0),
-        Grade::B => Color::srgb(0.55, 0.92, 0.55),
-        Grade::C => Color::srgb(0.95, 0.65, 0.30),
-        Grade::D => Color::srgb(0.85, 0.35, 0.35),
+        Grade::S => HIGHLIGHT,
+        Grade::A => Color::srgb(0.50, 0.74, 1.0),
+        Grade::B => ACCENT,
+        Grade::C => Color::srgb(0.90, 0.48, 0.66),
+        Grade::D => Color::srgb(0.70, 0.22, 0.34),
     }
 }

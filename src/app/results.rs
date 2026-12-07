@@ -283,7 +283,7 @@ fn spawn_gallery(mut commands: Commands) {
             ..default()
         },
         BackgroundColor(palette::BACKGROUND.with_alpha(0.97)),
-        BorderColor::all(palette::timing(Timing::Perfect)),
+        BorderColor::all(palette::ACCENT),
         GlobalZIndex(20),
         Visibility::Hidden,
     ));
@@ -408,7 +408,7 @@ fn show_end_card(
                         ..default()
                     },
                     BackgroundColor(palette::BACKGROUND),
-                    BorderColor::all(palette::timing(Timing::Great)),
+                    BorderColor::all(palette::ACCENT),
                     GlobalZIndex(10),
                 ))
                 .with_children(|card| {
@@ -621,7 +621,7 @@ fn spawn_results(
             text(
                 format!("UNLOCKED  {}  -  {}", a.title(), a.description()),
                 14.0,
-                palette::timing(Timing::Perfect),
+                palette::ACCENT,
             ),
         );
     });

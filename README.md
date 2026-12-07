@@ -46,7 +46,7 @@ the pause panel), and on macOS the menu bar has keybard, Song, Play, Mode, View 
 Window menus covering every keyboard shortcut.
 
 Buttons can also be pressed by playing a chord, so you never need to leave
-the piano: each one shows its chord in a small gold badge (Play and Play
+the piano: each one shows its chord in a small yellow badge (Play and Play
 again are C, Listen D, Drill F, Start screen Am, Next song on the pause panel G; songs, hands and
 options have their own). Any octave or inversion works, from a MIDI keyboard
 or the computer keys; release everything before the next chord. While you
@@ -302,11 +302,10 @@ Days follow your local clock.
 
 Feedback while playing: particle bursts and key flashes on hits, small
 PERFECT/GREAT/GOOD/MISS labels that drift up from the key, a faint combo
-counter that warms to gold as the multiplier climbs, "try E4" hints on wrong
+counter that warms to lavender as the multiplier climbs, "try E4" hints on wrong
 notes (with the right key flashing), combo milestones, a quiet "Perfect bar"
 note at the right edge when every note of a bar is Perfect, streak heat (the
-backdrop warms from violet through
-amber to orange as the multiplier climbs, "ON FIRE!" with drifting embers at
+backdrop deepens from violet to burgundy as the multiplier climbs, "ON FIRE!" with drifting embers at
 x4, and "STREAK LOST" when you break it), an early/late readout in ms, and a progress strip
 that records every judgement as a coloured tick.
 
@@ -408,6 +407,10 @@ Layout:
   `src/app/pause.rs` the pause cluster and panel
 - `src/app/fonts.rs`: Fira Sans (regular and bold, from `assets/fonts`, SIL
   Open Font License) compiled in for all text
+- `src/app/palette.rs`: every colour. Deep navy and indigo surfaces, lavender
+  headings, purple for the selected or main button, burgundy for streak heat,
+  and yellow kept for emphasis (chord badges, Perfect hits, an S grade);
+  `src/app/widgets.rs` draws buttons as plain outlined rectangles
 
 ## Status
 

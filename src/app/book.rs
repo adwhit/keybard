@@ -129,7 +129,7 @@ fn spawn_book(mut commands: Commands) {
         Visibility::Hidden,
         children![
             line(Line::Page, 14.0, palette::HUD_DIM),
-            line(Line::Name, 56.0, palette::timing(Timing::Perfect)),
+            line(Line::Name, 56.0, palette::ACCENT),
             line(Line::Notes, 18.0, palette::HUD_TEXT),
             label_text("Play it in each position (the keys are lit below):", 14.0),
             line(Line::Challenges, 16.0, palette::HUD_TEXT),
