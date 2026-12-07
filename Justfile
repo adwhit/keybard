@@ -55,3 +55,33 @@ snapshot-book SCREEN="chord-book" *ARGS="":
 # Render a song through the synth to target/<song>.wav, to listen without the app
 listen SONG="ode-to-joy":
     cargo run --release -- --song {{SONG}} --render-wav target/{{SONG}}.wav
+
+app := "target/Keybard.app"
+
+# Render assets/icon.svg into target/Keybard.iconset (PNGs, 16 to 1024 px)
+icon:
+    rm -rf target/Keybard.iconset
+    cargo run --release --bin make-iconset -- target/Keybard.iconset
+
+# Build target/Keybard.app (release build, icon, Info.plist) and verify it without launching
+bundle: icon
+    cargo build --release --bin keybard
+    rm -rf "{{app}}"
+    mkdir -p "{{app}}/Contents/MacOS" "{{app}}/Contents/Resources"
+    iconutil -c icns target/Keybard.iconset -o "{{app}}/Contents/Resources/Keybard.icns"
+    cp target/release/keybard "{{app}}/Contents/MacOS/keybard"
+    sed "s/__VERSION__/$(cargo pkgid | sed 's/.*[#@]//')/" packaging/Info.plist > "{{app}}/Contents/Info.plist"
+    codesign --force --sign - "{{app}}"
+    packaging/verify-bundle.sh "{{app}}"
+
+# Install Keybard.app into ~/Applications (quits a running copy first)
+install: bundle
+    -pgrep -qf 'Keybard.app/Contents/MacOS/keybard' && osascript -e 'quit app "Keybard"'
+    mkdir -p ~/Applications
+    rm -rf ~/Applications/Keybard.app
+    cp -R "{{app}}" ~/Applications/Keybard.app
+    @echo "installed ~/Applications/Keybard.app"
+
+# Remove the installed app (players and saves stay in ~/Library/Application Support/keybard)
+uninstall:
+    rm -rf ~/Applications/Keybard.app
