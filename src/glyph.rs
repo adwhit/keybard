@@ -9,8 +9,9 @@
 //! line, x growing rightwards from the glyph's left edge.
 
 use std::f32::consts::TAU;
+use std::ops::{Add, Mul, Sub};
 
-use bevy::math::Vec2;
+use bevy::math::{Vec2, Vec3};
 
 use crate::music::Clef;
 
@@ -73,24 +74,59 @@ struct Taper {
 
 const SAMPLES_PER_SEGMENT: usize = 12;
 
-/// Points along a Catmull-Rom curve through `points` (ends included).
-fn smooth(points: &[Vec2]) -> Vec<Vec2> {
+/// Points along a Catmull-Rom curve through `points` (ends included). Works
+/// for plain positions and for positions carrying a stroke width.
+fn smooth<P>(points: &[P]) -> Vec<P>
+where
+    P: Copy + Add<Output = P> + Sub<Output = P> + Mul<f32, Output = P>,
+{
     let at = |i: isize| points[i.clamp(0, points.len() as isize - 1) as usize];
-    let mut out: Vec<Vec2> = (0..points.len().saturating_sub(1) as isize)
+    let mut out: Vec<P> = (0..points.len().saturating_sub(1) as isize)
         .flat_map(|i| {
             let (p0, p1, p2, p3) = (at(i - 1), at(i), at(i + 1), at(i + 2));
             (0..SAMPLES_PER_SEGMENT).map(move |s| {
                 let t = s as f32 / SAMPLES_PER_SEGMENT as f32;
                 let (t2, t3) = (t * t, t * t * t);
-                0.5 * ((2.0 * p1)
+                (p1 * 2.0
                     + (p2 - p0) * t
-                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-                    + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t3)
+                    + (p0 * 2.0 - p1 * 5.0 + p2 * 4.0 - p3) * t2
+                    + (p1 * 3.0 - p0 - p2 * 3.0 + p3) * t3)
+                    * 0.5
             })
         })
         .collect();
     out.extend(points.last());
     out
+}
+
+/// A strip of triangles between the left and right edges of a stroke.
+fn strip(edges: &[(Vec2, Vec2)]) -> Outline {
+    Outline {
+        triangles: edges
+            .windows(2)
+            .flat_map(|w| {
+                let ((l0, r0), (l1, r1)) = (w[0], w[1]);
+                [[l0, r0, l1], [r0, r1, l1]]
+            })
+            .collect(),
+    }
+}
+
+/// A stroke whose width is set at each point, like an engraver's line:
+/// `x` and `y` are the position and `z` the width there, all in staff steps.
+fn engraved(points: &[Vec3]) -> Outline {
+    let path = smooth(points);
+    let edges: Vec<(Vec2, Vec2)> = path
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let before = path[i.saturating_sub(1)].truncate();
+            let after = path[(i + 1).min(path.len() - 1)].truncate();
+            let normal = (after - before).normalize_or(Vec2::X).perp() * p.z / 2.0;
+            (p.truncate() + normal, p.truncate() - normal)
+        })
+        .collect();
+    strip(&edges)
 }
 
 /// A pen stroke along the curve through `points`, as a strip of triangles.
@@ -129,15 +165,7 @@ fn stroke(points: &[Vec2], pen: Pen, taper: Taper) -> Outline {
             (*p + normal, *p - normal)
         })
         .collect();
-    Outline {
-        triangles: edges
-            .windows(2)
-            .flat_map(|w| {
-                let ((l0, r0), (l1, r1)) = (w[0], w[1]);
-                [[l0, r0, l1], [r0, r1, l1]]
-            })
-            .collect(),
-    }
+    strip(&edges)
 }
 
 fn dot(center: Vec2, radius: f32) -> Outline {
@@ -154,53 +182,62 @@ fn dot(center: Vec2, radius: f32) -> Outline {
 /// Nib held about 35 degrees up from horizontal, as calligraphers do.
 const NIB: Vec2 = Vec2::new(0.819, 0.574);
 
-/// The treble (G) clef: a spiral around the G line, rising into a loop above
-/// the staff, then a long stroke down through the spiral ending in a curl.
+/// The treble (G) clef, drawn like an engraved one: a spiral that opens
+/// from a hairline around the G line into a heavy belly, a thick swash up
+/// to a slender loop above the staff, then a light stem down through the
+/// spiral, hooking left into a ball below the staff.
 pub fn treble() -> Outline {
-    let center = Vec2::new(2.2, 2.3);
-    // A turn and a quarter outwards, anticlockwise, from just under the eye
-    // to the right side of the belly, heading up.
-    let spiral = (0..=20).map(|i| {
-        let t = i as f32 / 20.0;
-        let angle = -TAU / 4.0 + t * TAU * 1.25;
-        let radius = 0.9 + 2.1 * t;
-        center + Vec2::new(angle.cos(), angle.sin() * 1.25) * radius
-    });
-    let rest = [
-        Vec2::new(5.2, 4.4),
-        Vec2::new(4.4, 5.9),
-        Vec2::new(3.5, 7.2),
-        Vec2::new(2.9, 8.6),
-        Vec2::new(2.8, 9.9),
-        Vec2::new(3.3, 10.8),
-        Vec2::new(3.9, 10.6),
-        Vec2::new(4.1, 9.6),
-        Vec2::new(3.6, 8.3),
-        Vec2::new(3.1, 6.6),
-        Vec2::new(3.0, 4.5),
-        Vec2::new(3.2, 1.5),
-        Vec2::new(3.4, -1.0),
-        Vec2::new(3.3, -2.6),
-        Vec2::new(2.6, -3.3),
-        Vec2::new(1.6, -3.2),
-        Vec2::new(1.0, -2.6),
+    // (x, y, width) in staff spaces, with y measured from the G line: the
+    // shape is easier to read off an engraved clef that way.
+    const PATH: [[f32; 3]; 33] = [
+        // The eye, opening anticlockwise into the belly.
+        [1.50, 0.30, 0.09],
+        [1.30, 0.62, 0.12],
+        [0.95, 0.78, 0.15],
+        [0.52, 0.62, 0.26],
+        [0.22, 0.20, 0.44],
+        [0.18, -0.30, 0.50],
+        [0.43, -0.80, 0.42],
+        [0.95, -1.12, 0.26],
+        [1.55, -1.18, 0.18],
+        [2.15, -0.90, 0.22],
+        [2.55, -0.35, 0.34],
+        [2.62, 0.25, 0.40],
+        // The swash, up and left across the stem.
+        [2.40, 0.90, 0.42],
+        [2.00, 1.50, 0.42],
+        [1.55, 2.10, 0.34],
+        [1.20, 2.75, 0.24],
+        // The loop above the staff.
+        [1.05, 3.40, 0.18],
+        [1.15, 3.95, 0.14],
+        [1.45, 4.32, 0.13],
+        [1.80, 4.40, 0.13],
+        [2.05, 4.20, 0.14],
+        [2.10, 3.75, 0.16],
+        [1.90, 3.20, 0.19],
+        // The stem, down through the spiral.
+        [1.60, 2.60, 0.21],
+        [1.42, 1.90, 0.21],
+        [1.40, 1.00, 0.20],
+        [1.48, 0.00, 0.20],
+        [1.58, -1.00, 0.20],
+        [1.62, -1.70, 0.20],
+        // The hook below the staff.
+        [1.50, -2.30, 0.19],
+        [1.15, -2.58, 0.17],
+        [0.75, -2.55, 0.16],
+        [0.50, -2.30, 0.16],
     ];
-    let points: Vec<Vec2> = spiral.chain(rest).collect();
-    let mut outline = stroke(
-        &points,
-        Pen {
-            thin: 0.28,
-            thick: 1.0,
-            nib: NIB,
-        },
-        Taper {
-            start: 0.09,
-            end: 0.0,
-        },
-    );
-    outline.extend(dot(Vec2::new(1.65, -2.45), 0.95));
+    let steps = |[x, y, width]: [f32; 3]| Vec3::new(x * 2.0, y * 2.0 + G_LINE, width * 2.0);
+    let points: Vec<Vec3> = PATH.into_iter().map(steps).collect();
+    let mut outline = engraved(&points);
+    outline.extend(dot(steps([0.72, -2.05, 0.0]).truncate(), 0.84));
     outline
 }
+
+/// The G line, in steps up from the bottom line.
+const G_LINE: f32 = 2.0;
 
 /// The bass (F) clef: a dot on the F line, a curl over the top and a tail
 /// sweeping down to the left, with two dots either side of the F line.
