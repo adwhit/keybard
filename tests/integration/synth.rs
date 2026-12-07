@@ -1,6 +1,13 @@
+//! The modelled piano voice and the room. `measured` checks what was
+//! ported from fitted and measured piano data, `soundboard` the body.
+
 use keybard::dynamics::Velocity;
 use keybard::music::MidiNote;
 use keybard::song::Seconds;
+mod measured;
+mod soundboard;
+mod texture;
+
 use keybard::synth::{PianoVoice, RELEASE, ROOM_TAIL, Room, SAMPLE_RATE};
 
 fn key(number: u8) -> MidiNote {

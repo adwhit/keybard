@@ -166,23 +166,46 @@ away, plus one toggle:
 ### Sound
 
 Notes play through a modelled piano (`src/synth.rs`), synthesised rather than
-sampled. Each note is up to 64 overtones (`src/synth/strings.rs`):
-- Stiff strings stretch the overtones sharp, more so in the treble.
-- The hammer strikes about an eighth of the way along the string, and a
-  harder blow brings out brighter overtones, so loud notes sound different as
-  well as louder.
-- Higher overtones and higher notes die away sooner, so the tone mellows as
-  it rings.
-- Each overtone comes from a pair of unison strings a cent or so apart,
-  which gives a quick early decay with gentle beating and then a long, quiet
-  aftersound.
-- The soundboard weakens the lowest fundamentals, a felt knock marks each
-  strike, and dampers stop a note when you let go. The top keys have no
-  dampers, as on a real piano, so they ring on.
+sampled. Each note is up to 64 overtones (`src/synth/strings.rs`), shaped by
+per-key data fitted to or tuned against real pianos (`src/synth/tables.rs`):
+- **Stiffness and tuning:** stiff strings stretch the overtones sharp, using
+  Rigaud's inharmonicity model with the constants
+  [DDSP-Piano](https://github.com/lrenault/ddsp-piano) fitted to concert
+  grands. Even the wound bass strings stretch, and the top octave most of all.
+  The piano is tuned stretched to match, as real ones are: bass a few cents
+  flat, top C tens of cents sharp, A4 at 440.
+- **Hammer:** a four-pole felt low-pass for each key, which a harder touch
+  opens up, with the poles and touch curve from the
+  [Faust-STK commuted piano](https://gist.github.com/DBraun/3d1c735ffb414f7ce371b28a20559e30).
+  Its cutoff rises with pitch, as lighter, harder treble hammers reach
+  further, so the top keeps its overtones; in the bass it falls only a
+  little, leaving the growl of many overtones. It strikes about an eighth of the way along the string, so loud notes sound
+  brighter as well as louder.
+- **Strings:** the lowest keys have one string, the next two, and the rest
+  three, a fraction of a cent to a cent or two apart (Faust-STK's detuning).
+  Together they give a quick early decay, then a long aftersound that beats
+  gently. A single bass string still swings in two planes a hair apart, so it
+  moves slowly too. Each overtone meets the soundboard differently, so their
+  levels and decay rates scatter around the trend rather than following it
+  exactly, as on a real piano.
+- **Hard blows in the bass** (`src/synth/strings/nonlinear.rs`): stretching
+  a heavy string couples its overtones into rough "phantom" partials at
+  their sums, and it rings lengthways with a metallic zing above 1 kHz. Both
+  grow with the square of the blow and fade out by the middle of the
+  keyboard.
+- **Decay and dampers:** each key decays at Faust-STK's per-key rate for a
+  single string, the aftersound at less than half that, and higher overtones
+  faster still, so the tone mellows as it rings but keeps going. Dampers stop
+  a released note at Faust-STK's per-key strength, slowest in the heavy bass;
+  the top keys have none and ring on.
+- **Body:** a felt knock marks each strike, longer and louder from the
+  heavy bass hammers. Every string drives one
+  soundboard (`src/synth/soundboard.rs`), 64 damped wooden resonances that
+  ring for up to half a second and add body under the strings.
 
-Every overtone is a decaying phasor, so even a hard bass note costs well under
-1% of a CPU core. Everything plays in a small room (`src/synth/room.rs`), a
-quiet Freeverb-style reverb under the direct sound.
+Everything then plays in a small room (`src/synth/room.rs`), a quiet
+Freeverb-style reverb under the direct sound. Every overtone is a decaying
+phasor, so even a hard bass note costs well under 1% of a CPU core.
 `--render-wav FILE` (or `just listen`) mixes a whole song through it offline,
 so you can hear it without running the app.
 
@@ -440,7 +463,7 @@ Layout:
 - `src/key.rs`: key-signature inference and pitch spelling
 - `src/notation.rs`: where rests go (gaps split at bar lines into standard values)
 - `src/fingering.rs`: automatic fingering (dynamic programming, ergonomic costs)
-- `src/synth.rs`: modelled piano voice (pure sample generation); `strings.rs` holds the string physics, `room.rs` the reverb
+- `src/synth.rs`: modelled piano voice (pure sample generation); `strings.rs` holds the string physics, `tables.rs` the per-key data borrowed from Faust-STK (STK 4.3 licence, MIT style) and DDSP-Piano (Apache-2.0), `soundboard.rs` the body and `room.rs` the reverb
 - `src/render.rs`: offline song mixdown to WAV
 - `src/practice.rs`: loop regions for drilling sections
 - `src/layout.rs`: screen geometry (key placement, fall and staff coordinates)

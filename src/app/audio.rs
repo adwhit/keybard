@@ -1,5 +1,6 @@
 //! Plays notes through the modelled piano in [`crate::synth`]. Every note
-//! goes into one mixer that runs through the synth's room on its way out.
+//! goes into one mixer that runs through the soundboard and the room on its
+//! way out.
 
 use std::time::{Duration, Instant};
 
@@ -15,7 +16,7 @@ use super::Phase;
 use crate::dynamics::Velocity;
 use crate::music::MidiNote;
 use crate::song::Seconds;
-use crate::synth::{self, PianoVoice, Room};
+use crate::synth::{self, PianoVoice, Room, Soundboard};
 
 /// Request to sound a note.
 #[derive(Message, Debug, Clone, Copy)]
@@ -26,7 +27,7 @@ pub struct PlayTone {
 }
 
 /// A mezzo-forte note comes out at about a third of full scale.
-const VOLUME: f32 = 0.5;
+const VOLUME: f32 = 0.58;
 const MIN_DURATION: Seconds = Seconds(0.08);
 
 // About 5 ms at 48 kHz. The device can reject the request.
@@ -76,7 +77,8 @@ impl<I: Iterator<Item = Sample>> Source for Synthesised<I> {
     }
 }
 
-/// An open device with the piano's mixer feeding it through the room.
+/// An open device with the piano's mixer feeding it through the soundboard
+/// and the room.
 struct Output {
     id: Option<DeviceId>,
     /// Kept alive: dropping it closes the device.
@@ -90,7 +92,8 @@ impl Output {
             rodio::mixer::mixer(ChannelCount::MIN, sample_rate());
         // Silence keeps the mixer, and so the room, going between notes.
         piano.add(Zero::new(ChannelCount::MIN, sample_rate()));
-        sink.mixer().add(Synthesised(Room::new(notes)));
+        sink.mixer()
+            .add(Synthesised(Room::new(Soundboard::new(notes))));
         Self {
             id,
             _sink: sink,

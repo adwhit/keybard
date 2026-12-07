@@ -1,13 +1,18 @@
-//! A modelled piano voice: dozens of slowly beating, decaying overtones
-//! from [`strings`], a soft knock of hammer on string, dampers on release,
-//! and a small [`Room`] to play in. Pure sample generation, no audio I/O.
+//! A modelled piano voice: dozens of decaying, gently beating overtones from
+//! [`strings`] (built on per-key data from real pianos, in [`tables`]), a
+//! soft knock of hammer on string, and dampers on release. All the voices
+//! share one [`Soundboard`] and a small [`Room`] to play in. Pure sample
+//! generation, no audio I/O.
 
 mod room;
+mod soundboard;
 mod strings;
+mod tables;
 
 use std::f32::consts::TAU;
 
 pub use room::{ROOM_TAIL, Room};
+pub use soundboard::Soundboard;
 
 use crate::dynamics::Velocity;
 use crate::music::MidiNote;
@@ -21,7 +26,7 @@ const ATTACK: Seconds = Seconds(0.002);
 /// The very end of the release fades to nothing so nothing is cut off.
 const FADE: Seconds = Seconds(0.08);
 /// Full scale for the hardest blow; overtones rarely peak together.
-const GAIN: f32 = 1.2;
+const GAIN: f32 = 0.95;
 /// The hammer's knock, relative to the string.
 const KNOCK: f32 = 0.12;
 
@@ -97,13 +102,14 @@ impl Knock {
     fn new(note: MidiNote, force: f32) -> Self {
         // A thud more than a click.
         let cutoff = 400.0 + 1500.0 * force + note.frequency();
-        // Heavy bass hammers knock longer.
-        let length = 0.003 + 0.006 * (1.0 - (f32::from(note.value()) - 21.0) / 87.0).max(0.0);
+        // Heavy bass hammers knock longer and louder.
+        let low = (1.0 - (f32::from(note.value()) - 21.0) / 87.0).clamp(0.0, 1.0);
+        let length = 0.003 + 0.012 * low;
         Self {
             noise: 0x9E37_79B9 ^ u32::from(note.value()),
             smoothed: 0.0,
             tone: 1.0 - (-TAU * cutoff / SAMPLE_RATE as f32).exp(),
-            level: KNOCK * force,
+            level: KNOCK * force * (1.0 + 1.5 * low),
             fall: (-1.0 / (length * SAMPLE_RATE as f32)).exp(),
         }
     }
