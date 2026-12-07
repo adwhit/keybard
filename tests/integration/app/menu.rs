@@ -464,3 +464,21 @@ fn holding_a_root_lights_the_badges_of_chords_on_it() {
     h.frames(2);
     assert!(!badge_lit(&mut h, start), "dark again once let go");
 }
+
+#[test]
+fn the_title_is_set_in_the_classical_face() {
+    use bevy::text::FontSource;
+    use keybard::app::fonts::TITLE;
+    let mut h = on_start_screen();
+    let mut q = h.world().query::<(&Text, &TextFont)>();
+    let title = q
+        .iter(h.app.world())
+        .find(|(t, _)| t.0 == "Keybard")
+        .map(|(_, f)| f.font.clone())
+        .expect("a title");
+    assert_eq!(title, FontSource::Handle(TITLE));
+    assert!(
+        h.world().resource::<Assets<Font>>().contains(TITLE.id()),
+        "the face is installed"
+    );
+}

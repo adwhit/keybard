@@ -16,7 +16,7 @@ mod display_activity;
 pub mod drill;
 pub mod effects;
 pub mod falling;
-mod fonts;
+pub mod fonts;
 pub mod heat;
 pub mod hud;
 pub mod input;

@@ -417,8 +417,9 @@ Layout:
   key shortcuts, buttons (`ControlButton`) and the macOS menu bar
   (`src/app/menubar.rs`); `src/app/menu.rs` is the start screen and
   `src/app/pause.rs` the pause cluster and panel
-- `src/app/fonts.rs`: Fira Sans (regular and bold, from `assets/fonts`, SIL
-  Open Font License) compiled in for all text
+- `src/app/fonts.rs`: Fira Sans (regular and bold) for all text and Cinzel
+  Decorative for the start screen's title, from `assets/fonts` (SIL Open Font
+  License, licences alongside) and compiled in
 - `src/app/palette.rs`: every colour. Deep navy and indigo surfaces, lavender
   headings, purple for the selected or main button, blue left hand and
   orchid right hand, burgundy for streak heat,

@@ -168,8 +168,8 @@ fn spawn_screen(mut commands: Commands) {
         GlobalZIndex(30),
         children![
             (
-                Text::new("keybard"),
-                super::fonts::bold(54.0),
+                Text::new("Keybard"),
+                super::fonts::title(60.0),
                 TextColor(palette::ACCENT),
             ),
             label_text("Pick a song, then play it or listen to it.", 16.0),
