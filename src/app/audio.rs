@@ -1,10 +1,13 @@
-//! Plays notes through the piano-like synth in [`crate::synth`].
+//! Plays notes through the modelled piano in [`crate::synth`]. Every note
+//! goes into one mixer that runs through the synth's room on its way out.
 
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
 use rodio::cpal::{self, BufferSize, Device, DeviceId, Host};
+use rodio::mixer::{Mixer, MixerSource};
+use rodio::source::Zero;
 use rodio::stream::DeviceSinkError;
 use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, Sample, SampleRate, Source};
 
@@ -12,7 +15,7 @@ use super::Phase;
 use crate::dynamics::Velocity;
 use crate::music::MidiNote;
 use crate::song::Seconds;
-use crate::synth::{self, PianoVoice};
+use crate::synth::{self, PianoVoice, Room};
 
 /// Request to sound a note.
 #[derive(Message, Debug, Clone, Copy)]
@@ -22,17 +25,23 @@ pub struct PlayTone {
     pub velocity: Velocity,
 }
 
-const VOLUME: f32 = 0.35;
+/// A mezzo-forte note comes out at about a third of full scale.
+const VOLUME: f32 = 0.5;
 const MIN_DURATION: Seconds = Seconds(0.08);
 
 // About 5 ms at 48 kHz. The device can reject the request.
 const BUFFER_FRAMES: u32 = 256;
 const OUTPUT_CHECK_INTERVAL: Duration = Duration::from_millis(500);
 
-/// Adapts the pure synth iterator to the audio backend.
-struct PianoDecoder(PianoVoice);
+fn sample_rate() -> SampleRate {
+    SampleRate::new(synth::SAMPLE_RATE).unwrap_or(SampleRate::MIN)
+}
 
-impl Iterator for PianoDecoder {
+/// Adapts the pure synth iterators to the audio backend: a single note, or
+/// the room around all of them.
+struct Synthesised<I>(I);
+
+impl<I: Iterator<Item = Sample>> Iterator for Synthesised<I> {
     type Item = Sample;
 
     fn next(&mut self) -> Option<Sample> {
@@ -44,7 +53,7 @@ impl Iterator for PianoDecoder {
     }
 }
 
-impl Source for PianoDecoder {
+impl<I: Iterator<Item = Sample>> Source for Synthesised<I> {
     fn current_span_len(&self) -> Option<usize> {
         None
     }
@@ -54,20 +63,46 @@ impl Source for PianoDecoder {
     }
 
     fn sample_rate(&self) -> SampleRate {
-        SampleRate::new(synth::SAMPLE_RATE).unwrap_or(SampleRate::MIN)
+        sample_rate()
     }
 
     fn total_duration(&self) -> Option<Duration> {
-        Some(Duration::from_secs_f32(
-            self.0.len() as f32 / synth::SAMPLE_RATE as f32,
-        ))
+        match self.0.size_hint() {
+            (low, Some(high)) if low == high => Some(Duration::from_secs_f32(
+                high as f32 / synth::SAMPLE_RATE as f32,
+            )),
+            _ => None,
+        }
+    }
+}
+
+/// An open device with the piano's mixer feeding it through the room.
+struct Output {
+    id: Option<DeviceId>,
+    /// Kept alive: dropping it closes the device.
+    _sink: MixerDeviceSink,
+    piano: Mixer,
+}
+
+impl Output {
+    fn new(id: Option<DeviceId>, sink: MixerDeviceSink) -> Self {
+        let (piano, notes): (Mixer, MixerSource) =
+            rodio::mixer::mixer(ChannelCount::MIN, sample_rate());
+        // Silence keeps the mixer, and so the room, going between notes.
+        piano.add(Zero::new(ChannelCount::MIN, sample_rate()));
+        sink.mixer().add(Synthesised(Room::new(notes)));
+        Self {
+            id,
+            _sink: sink,
+            piano,
+        }
     }
 }
 
 struct AudioOutput {
     host: Host,
     next_check: Instant,
-    stream: Option<(Option<DeviceId>, MixerDeviceSink)>,
+    stream: Option<Output>,
 }
 
 impl AudioOutput {
@@ -83,11 +118,7 @@ impl AudioOutput {
             return;
         };
         let id = device.id().ok();
-        if self
-            .stream
-            .as_ref()
-            .is_some_and(|(current, _)| *current == id)
-        {
+        if self.stream.as_ref().is_some_and(|output| output.id == id) {
             return;
         }
 
@@ -95,7 +126,7 @@ impl AudioOutput {
         match open_output(device) {
             Ok(stream) => {
                 tracing::debug!(?id, "opened default audio output");
-                self.stream = Some((id, stream));
+                self.stream = Some(Output::new(id, stream));
             }
             Err(error) => {
                 tracing::debug!(%error, "could not open default audio output, will retry")
@@ -125,15 +156,13 @@ pub fn plugin(app: &mut App) {
 
 fn play_tones(mut requests: MessageReader<PlayTone>, mut output: NonSendMut<AudioOutput>) {
     output.refresh();
-    let Some((_, stream)) = &output.stream else {
+    let Some(Output { piano, .. }) = &output.stream else {
         requests.clear();
         return;
     };
     requests.read().for_each(|tone| {
-        // Relative to a mezzo-forte note, so the default sounds as before.
-        let loudness = (tone.velocity.gain() / Velocity::DEFAULT.gain()).min(1.6);
         let held = Seconds(tone.duration.0.max(MIN_DURATION.0));
-        let voice = PianoDecoder(PianoVoice::new(tone.note.frequency(), held));
-        stream.mixer().add(voice.amplify(VOLUME * loudness));
+        let voice = Synthesised(PianoVoice::new(tone.note, held, tone.velocity));
+        piano.add(voice.amplify(VOLUME));
     });
 }

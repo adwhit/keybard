@@ -1,6 +1,6 @@
 use keybard::render::{render_song, write_wav};
 use keybard::song::{Hand, Song, Tempo, parse_voice};
-use keybard::synth::{RELEASE, SAMPLE_RATE};
+use keybard::synth::{RELEASE, ROOM_TAIL, SAMPLE_RATE};
 
 fn song() -> Song {
     let tempo = Tempo::from_bpm(120.0, 4);
@@ -13,10 +13,11 @@ fn song() -> Song {
 }
 
 #[test]
-fn renders_the_whole_song_plus_release() {
+fn renders_the_whole_song_plus_release_and_room() {
     let song = song();
     let samples = render_song(&song);
-    let expected = ((song.duration() + RELEASE).0 * SAMPLE_RATE as f32).round() as usize;
+    let expected =
+        ((song.duration() + RELEASE + ROOM_TAIL).0 * SAMPLE_RATE as f32).round() as usize;
     assert!((samples.len() as i64 - expected as i64).abs() <= 2);
 }
 

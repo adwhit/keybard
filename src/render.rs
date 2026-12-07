@@ -1,5 +1,5 @@
-//! Offline rendering of a whole song through the synth, for listening to the
-//! sound without running the app (`--render-wav`).
+//! Offline rendering of a whole song through the synth and its room, for
+//! listening to the sound without running the app (`--render-wav`).
 
 use std::path::Path;
 
@@ -7,7 +7,7 @@ use tracing::info;
 
 use crate::error::Error;
 use crate::song::{Seconds, Song};
-use crate::synth::{PianoVoice, RELEASE, SAMPLE_RATE};
+use crate::synth::{PianoVoice, RELEASE, Room, SAMPLE_RATE};
 
 /// Loudest sample after normalisation.
 const PEAK: f32 = 0.9;
@@ -16,16 +16,18 @@ fn sample_index(time: Seconds) -> usize {
     (time.0.max(0.0) * SAMPLE_RATE as f32).round() as usize
 }
 
-/// Mix every note of the song into one mono track, normalised to [`PEAK`].
+/// Mix every note of the song into one mono track in the room, normalised
+/// to [`PEAK`].
 pub fn render_song(song: &Song) -> Vec<f32> {
-    let mut mix = vec![0.0_f32; sample_index(song.duration() + RELEASE)];
+    let mut dry = vec![0.0_f32; sample_index(song.duration() + RELEASE)];
     song.notes().iter().for_each(|note| {
-        let start = sample_index(note.start).min(mix.len());
-        mix[start..]
+        let start = sample_index(note.start).min(dry.len());
+        dry[start..]
             .iter_mut()
-            .zip(PianoVoice::new(note.pitch.frequency(), note.duration))
+            .zip(PianoVoice::new(note.pitch, note.duration, note.velocity))
             .for_each(|(slot, s)| *slot += s);
     });
+    let mut mix: Vec<f32> = Room::new(dry.into_iter()).collect();
     let peak = mix.iter().map(|s| s.abs()).fold(0.0, f32::max);
     if peak > 0.0 {
         let gain = PEAK / peak;

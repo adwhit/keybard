@@ -165,9 +165,24 @@ away, plus one toggle:
 
 ### Sound
 
-Notes play through a small additive synth (`src/synth.rs`) that imitates a
-struck string: six slightly stretched harmonics, high ones fading faster,
-higher notes decaying sooner, and a soft attack and release so nothing clicks.
+Notes play through a modelled piano (`src/synth.rs`), synthesised rather than
+sampled. Each note is up to 64 overtones (`src/synth/strings.rs`):
+- Stiff strings stretch the overtones sharp, more so in the treble.
+- The hammer strikes about an eighth of the way along the string, and a
+  harder blow brings out brighter overtones, so loud notes sound different as
+  well as louder.
+- Higher overtones and higher notes die away sooner, so the tone mellows as
+  it rings.
+- Each overtone comes from a pair of unison strings a cent or so apart,
+  which gives a quick early decay with gentle beating and then a long, quiet
+  aftersound.
+- The soundboard weakens the lowest fundamentals, a felt knock marks each
+  strike, and dampers stop a note when you let go. The top keys have no
+  dampers, as on a real piano, so they ring on.
+
+Every overtone is a decaying phasor, so even a hard bass note costs well under
+1% of a CPU core. Everything plays in a small room (`src/synth/room.rs`), a
+quiet Freeverb-style reverb under the direct sound.
 `--render-wav FILE` (or `just listen`) mixes a whole song through it offline,
 so you can hear it without running the app.
 
@@ -198,7 +213,7 @@ starts at 70%.
 
 Every note keeps how hard it's played (MIDI velocity). Built-in scores mark
 dynamics with `!pp` .. `!ff` tokens: Fur Elise opens pianissimo, and Ode to
-Joy swells to forte in its middle phrase. The synth plays soft notes quieter, your MIDI keyboard's
+Joy swells to forte in its middle phrase. The synth plays soft notes quieter and mellower, your MIDI keyboard's
 velocity is heard too, and the staff marks pp, p, mp, mf, f or ff between the
 staves wherever the bar-by-bar level changes. Falling bars are shaded by
 loudness too: soft passages fall in muted tones, loud ones bright. On a
@@ -401,7 +416,7 @@ Layout:
 - `src/key.rs`: key-signature inference and pitch spelling
 - `src/notation.rs`: where rests go (gaps split at bar lines into standard values)
 - `src/fingering.rs`: automatic fingering (dynamic programming, ergonomic costs)
-- `src/synth.rs`: additive struck-string synth (pure sample generation)
+- `src/synth.rs`: modelled piano voice (pure sample generation); `strings.rs` holds the string physics, `room.rs` the reverb
 - `src/render.rs`: offline song mixdown to WAV
 - `src/practice.rs`: loop regions for drilling sections
 - `src/layout.rs`: screen geometry (key placement, fall and staff coordinates)
@@ -434,6 +449,5 @@ by the meter, rests, chord symbols, dynamic markings,
 bar lines, noteheads coloured by result), rounded falling bars with note names, a
 lit keyboard, three play modes, timing grades, combos, results and personal
 bests, a chord book with timed flash cards, fingering hints, one-hand practice, section looping, a count-in, hit effects, an autopilot, MIDI file and MIDI device input, and a
-piano-like additive synth.
+modelled piano synth with a small room.
 
-Not yet done: sampled piano sound.

@@ -1,84 +1,159 @@
-//! A small additive "struck string" synthesiser: a handful of slightly
-//! stretched harmonics that decay at different rates, with a soft attack and a
-//! release tail so notes never click. Pure sample generation, no audio I/O.
+//! A modelled piano voice: dozens of slowly beating, decaying overtones
+//! from [`strings`], a soft knock of hammer on string, dampers on release,
+//! and a small [`Room`] to play in. Pure sample generation, no audio I/O.
+
+mod room;
+mod strings;
 
 use std::f32::consts::TAU;
 
+pub use room::{ROOM_TAIL, Room};
+
+use crate::dynamics::Velocity;
+use crate::music::MidiNote;
 use crate::song::Seconds;
 
 pub const SAMPLE_RATE: u32 = 48_000;
-/// How long a note rings on after it's released.
-pub const RELEASE: Seconds = Seconds(0.12);
-const ATTACK: Seconds = Seconds(0.004);
-/// Relative strengths of harmonics 1, 2, 3...
-const HARMONICS: [f32; 6] = [1.0, 0.5, 0.3, 0.18, 0.1, 0.06];
-/// Real strings are slightly stiff, which stretches upper partials sharp.
-const INHARMONICITY: f32 = 0.0004;
-/// Overall level, leaving headroom for chords.
-const GAIN: f32 = 0.9;
-
-#[derive(Debug, Clone, Copy)]
-struct Partial {
-    /// Radians advanced per sample.
-    step: f32,
-    amplitude: f32,
-    /// Exponential decay rate per second.
-    decay: f32,
-}
-
-/// One note, rendered as an iterator of mono samples at [`SAMPLE_RATE`].
-#[derive(Debug, Clone)]
-pub struct PianoVoice {
-    partials: Vec<Partial>,
-    sample: u32,
-    held: u32,
-    total: u32,
-}
+/// How long a note sounds on after it's released, while the dampers work.
+pub const RELEASE: Seconds = Seconds(0.4);
+/// A hammer strike is near-instant; this only keeps the very start smooth.
+const ATTACK: Seconds = Seconds(0.002);
+/// The very end of the release fades to nothing so nothing is cut off.
+const FADE: Seconds = Seconds(0.08);
+/// Full scale for the hardest blow; overtones rarely peak together.
+const GAIN: f32 = 1.2;
+/// The hammer's knock, relative to the string.
+const KNOCK: f32 = 0.12;
 
 fn samples_in(duration: Seconds) -> u32 {
     (duration.0.max(0.0) * SAMPLE_RATE as f32).round() as u32
 }
 
+/// Multiplying by this each sample turns and shrinks a phasor.
+#[derive(Debug, Clone, Copy)]
+struct Rotation {
+    re: f32,
+    im: f32,
+}
+
+impl Rotation {
+    fn new(hz: f32, decay: f32) -> Self {
+        let shrink = (-decay / SAMPLE_RATE as f32).exp();
+        let turn = TAU * hz / SAMPLE_RATE as f32;
+        Self {
+            re: shrink * turn.cos(),
+            im: shrink * turn.sin(),
+        }
+    }
+}
+
+/// One mode as a decaying phasor: two multiply-adds a sample instead of an
+/// `exp` and a `sin`.
+#[derive(Debug, Clone, Copy)]
+struct Oscillator {
+    re: f32,
+    im: f32,
+    rotation: Rotation,
+    damped: Rotation,
+}
+
+impl Oscillator {
+    fn new(mode: strings::Mode) -> Self {
+        Self {
+            re: mode.amplitude,
+            im: 0.0,
+            rotation: Rotation::new(mode.hz, mode.decay),
+            damped: Rotation::new(mode.hz, mode.damped),
+        }
+    }
+
+    /// The sine part, starting at zero so notes don't click in.
+    fn step(&mut self) -> f32 {
+        let out = self.im;
+        let Rotation { re: wr, im: wi } = self.rotation;
+        let re = self.re * wr - self.im * wi;
+        self.im = self.re * wi + self.im * wr;
+        self.re = re;
+        out
+    }
+
+    fn release(&mut self) {
+        self.rotation = self.damped;
+    }
+}
+
+/// The felt hitting the string: a brief burst of filtered noise.
+#[derive(Debug, Clone)]
+struct Knock {
+    noise: u32,
+    smoothed: f32,
+    /// One-pole low-pass coefficient.
+    tone: f32,
+    level: f32,
+    fall: f32,
+}
+
+impl Knock {
+    fn new(note: MidiNote, force: f32) -> Self {
+        // A thud more than a click.
+        let cutoff = 400.0 + 1500.0 * force + note.frequency();
+        // Heavy bass hammers knock longer.
+        let length = 0.003 + 0.006 * (1.0 - (f32::from(note.value()) - 21.0) / 87.0).max(0.0);
+        Self {
+            noise: 0x9E37_79B9 ^ u32::from(note.value()),
+            smoothed: 0.0,
+            tone: 1.0 - (-TAU * cutoff / SAMPLE_RATE as f32).exp(),
+            level: KNOCK * force,
+            fall: (-1.0 / (length * SAMPLE_RATE as f32)).exp(),
+        }
+    }
+
+    fn next(&mut self) -> f32 {
+        // xorshift32: deterministic, cheap, good enough for a thud.
+        self.noise ^= self.noise << 13;
+        self.noise ^= self.noise >> 17;
+        self.noise ^= self.noise << 5;
+        let white = self.noise as f32 / u32::MAX as f32 * 2.0 - 1.0;
+        self.smoothed += self.tone * (white - self.smoothed);
+        let out = self.smoothed * self.level;
+        self.level *= self.fall;
+        out
+    }
+}
+
+/// One note, rendered as an iterator of mono samples at [`SAMPLE_RATE`].
+#[derive(Debug, Clone)]
+pub struct PianoVoice {
+    oscillators: Vec<Oscillator>,
+    knock: Knock,
+    level: f32,
+    sample: u32,
+    held: u32,
+    total: u32,
+}
+
 impl PianoVoice {
-    pub fn new(frequency: f32, held: Seconds) -> Self {
-        let nyquist = SAMPLE_RATE as f32 / 2.0;
-        // Higher notes lose energy faster, as on a real piano.
-        let base_decay = 0.8 + frequency / 400.0;
-        let norm: f32 = HARMONICS.iter().sum();
-        let partials = HARMONICS
-            .iter()
-            .enumerate()
-            .map(|(i, amplitude)| {
-                let k = (i + 1) as f32;
-                let hz = k * frequency * (1.0 + INHARMONICITY * k * k).sqrt();
-                (hz, amplitude, k)
-            })
-            .filter(|(hz, ..)| *hz < nyquist)
-            .map(|(hz, amplitude, k)| Partial {
-                step: TAU * hz / SAMPLE_RATE as f32,
-                amplitude: amplitude / norm,
-                decay: base_decay * (1.0 + 0.6 * (k - 1.0)),
-            })
+    pub fn new(note: MidiNote, held: Seconds, velocity: Velocity) -> Self {
+        let oscillators = strings::modes(note, velocity)
+            .into_iter()
+            .map(Oscillator::new)
             .collect();
         let held = samples_in(held);
         Self {
-            partials,
+            oscillators,
+            knock: Knock::new(note, f32::from(velocity.value()) / 127.0),
+            level: GAIN * velocity.gain(),
             sample: 0,
             held,
             total: held + samples_in(RELEASE),
         }
     }
 
-    fn envelope(&self, t: f32) -> f32 {
-        let attack = (t / ATTACK.0).min(1.0);
-        let release = match self.sample.checked_sub(self.held) {
-            None => 1.0,
-            Some(after) => {
-                let release_len = (self.total - self.held).max(1) as f32;
-                1.0 - after as f32 / release_len
-            }
-        };
-        attack * release
+    /// Smooth edges at the very start and very end.
+    fn envelope(&self) -> f32 {
+        let attack = self.sample as f32 / samples_in(ATTACK) as f32;
+        let fade = (self.total - self.sample) as f32 / samples_in(FADE) as f32;
+        attack.min(fade).min(1.0)
     }
 }
 
@@ -89,14 +164,11 @@ impl Iterator for PianoVoice {
         if self.sample >= self.total {
             return None;
         }
-        let n = self.sample as f32;
-        let t = n / SAMPLE_RATE as f32;
-        let tone: f32 = self
-            .partials
-            .iter()
-            .map(|p| p.amplitude * (-p.decay * t).exp() * (p.step * n).sin())
-            .sum();
-        let value = GAIN * self.envelope(t) * tone;
+        if self.sample == self.held {
+            self.oscillators.iter_mut().for_each(Oscillator::release);
+        }
+        let strings: f32 = self.oscillators.iter_mut().map(Oscillator::step).sum();
+        let value = self.envelope() * self.level * (strings + self.knock.next());
         self.sample += 1;
         Some(value)
     }
