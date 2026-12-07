@@ -2,6 +2,9 @@
 name = "keybard"
 version = "0.1.0"
 edition = "2024"
+# `cargo run` (and every `just` recipe built on it) starts the app, not the
+# icon tool.
+default-run = "keybard"
 
 # All tests are integration tests (tests/integration); skip the empty
 # unit-test and doctest harnesses, each of which would link all of Bevy.
