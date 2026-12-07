@@ -1,5 +1,5 @@
 use bevy::math::Vec2;
-use keybard::glyph::{bass, treble};
+use keybard::glyph::{Outline, bass, treble};
 
 #[test]
 fn the_treble_clef_spans_from_below_to_above_the_staff() {
@@ -45,15 +45,36 @@ fn the_bass_clef_dots_sit_either_side_of_the_f_line() {
 fn strokes_are_thick_and_thin() {
     // Across the right side of the bass curl (thick) vs its thin tail end.
     let f = bass();
-    let thickness = |y: f32, x0: f32, x1: f32| {
-        (0..400)
-            .map(|i| x0 + (x1 - x0) * i as f32 / 400.0)
-            .filter(|x| f.contains(Vec2::new(*x, y)))
-            .count() as f32
-            * (x1 - x0)
-            / 400.0
-    };
-    let body = thickness(5.4, 3.0, 6.0);
-    let tail = thickness(0.3, -1.0, 1.5);
+    let body = inked_width(&f, 5.4, 3.0, 6.0);
+    let tail = inked_width(&f, 0.3, -1.0, 1.5);
     assert!(body > 2.0 * tail, "body {body} vs tail {tail}");
+}
+
+/// How much of the horizontal line at `y`, between `x0` and `x1`, is inked.
+fn inked_width(outline: &Outline, y: f32, x0: f32, x1: f32) -> f32 {
+    (0..400)
+        .map(|i| x0 + (x1 - x0) * i as f32 / 400.0)
+        .filter(|x| outline.contains(Vec2::new(*x, y)))
+        .count() as f32
+        * (x1 - x0)
+        / 400.0
+}
+
+#[test]
+fn the_treble_clef_has_a_heavy_belly_and_a_light_stem() {
+    let g = treble();
+    // Across the left of the belly, on the G line, vs across the stem
+    // below the staff.
+    let belly = inked_width(&g, 2.0, -0.5, 2.0);
+    let stem = inked_width(&g, -1.0, 2.0, 4.5);
+    assert!(belly > 2.0 * stem, "belly {belly} vs stem {stem}");
+    assert!(stem > 0.15, "the stem is still visible: {stem}");
+}
+
+#[test]
+fn the_treble_clefs_top_loop_is_drawn_with_a_fine_line() {
+    let g = treble();
+    // Across the staff's top space the loop is two thin strokes.
+    let loop_ink = inked_width(&g, 9.0, 0.0, 6.0);
+    assert!(loop_ink < 1.0, "loop strokes total {loop_ink}");
 }

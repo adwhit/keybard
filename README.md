@@ -405,7 +405,8 @@ Layout:
 - `src/render.rs`: offline song mixdown to WAV
 - `src/practice.rs`: loop regions for drilling sections
 - `src/layout.rs`: screen geometry (key placement, fall and staff coordinates)
-- `src/glyph.rs`: treble and bass clefs as filled broad-nib pen strokes
+- `src/glyph.rs`: clefs as filled strokes (treble with engraved
+  thick-and-thin widths, bass with a broad-nib pen)
 - `src/chord_keys.rs`: triads as button shortcuts (any octave or inversion)
   and as chord-book pages, and the three-key pause cluster
 - `src/drill.rs`: the chord book's flash cards (deck, clock, marking,
