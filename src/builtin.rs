@@ -29,21 +29,21 @@ const ODE_TO_JOY: Score = Score {
     bpm: 100.0,
     beats_per_bar: 4,
     beam_group: 1.0,
-    // Fingering: the right hand stays in C position (thumb on middle C).
-    // The low G that ends the middle section is left to the fingering model.
+    // Fingering: the right hand stays in C position (thumb on middle C),
+    // the thumb dropping to the low G that ends the middle section.
     // Left-hand fifths and octaves take the pinky and thumb.
     right: "
         !mf
         E4@3 E4@3 F4@4 G4@5 | G4@5 F4@4 E4@3 D4@2 | C4@1 C4@1 D4@2 E4@3 | E4@3/1.5 D4@2/0.5 D4@2/2 |
         E4@3 E4@3 F4@4 G4@5 | G4@5 F4@4 E4@3 D4@2 | C4@1 C4@1 D4@2 E4@3 | D4@2/1.5 C4@1/0.5 C4@1/2 |
-        !f D4@2 D4@2 E4@3 C4@1 | D4@2 E4@3/0.5 F4@4/0.5 E4@3 C4@1 | D4@2 E4@3/0.5 F4@4/0.5 E4@3 D4@2 | C4@1 D4@2 G3/2 |
+        !f D4@2 D4@2 E4@3 C4@1 | D4@2 E4@3/0.5 F4@4/0.5 E4@3 C4@1 | D4@2 E4@3/0.5 F4@4/0.5 E4@3 D4@2 | C4@1 D4@2 G3@1/2 |
         !mf E4@3 E4@3 F4@4 G4@5 | G4@5 F4@4 E4@3 D4@2 | C4@1 C4@1 D4@2 E4@3 | D4@2/1.5 C4@1/0.5 C4@1/2 |
     ",
     left: "
         !mf
         C3@5+G3@1/4 | G2@5+G3@1/4 | C3@5+G3@1/4 | G2@5+G3@1/4 |
         C3@5+G3@1/4 | G2@5+G3@1/4 | C3@5+G3@1/2 A2@5+E3@1/2 | G2@5+D3@1/2 C3@5+G3@1/2 |
-        !f G2@5+D3@1/4 | C3@5+G3@1/4 | G2@5+D3@1/4 | C3/2 B2/2 |
+        !f G2@5+D3@1/4 | C3@5+G3@1/4 | G2@5+D3@1/4 | C3@2/2 B2@3/2 |
         !mf C3@5+G3@1/4 | G2@5+G3@1/4 | C3@5+G3@1/2 A2@5+E3@1/2 | G2@5+D3@1/2 C3@5+G3@1/2 |
     ",
 };
@@ -55,7 +55,7 @@ const TWINKLE: Score = Score {
     beam_group: 1.0,
     // Fingering: the standard teaching fingering for the right hand (thumb on
     // middle C, ring finger on G, pinky reaching to A). The left-hand bass
-    // is left to the fingering model.
+    // stays around C position, the pinky reaching down to the low G.
     right: "
         !p
         C4@1 C4@1 G4@4 G4@4 | A4@5 A4@5 G4@4/2 | F4@4 F4@4 E4@3 E4@3 | D4@2 D4@2 C4@1/2 |
@@ -64,9 +64,9 @@ const TWINKLE: Score = Score {
     ",
     left: "
         !p
-        C3/2 E3/2 | F3/2 E3/2 | D3/2 C3/2 | G2/2 C3/2 |
-        E3/2 D3/2 | C3/2 G2/2 | E3/2 D3/2 | C3/2 G2/2 |
-        C3/2 E3/2 | F3/2 E3/2 | D3/2 C3/2 | G2/2 C3/2 |
+        C3@5/2 E3@3/2 | F3@2/2 E3@3/2 | D3@4/2 C3@5/2 | G2@5/2 C3@2/2 |
+        E3@1/2 D3@2/2 | C3@3/2 G2@5/2 | E3@1/2 D3@2/2 | C3@3/2 G2@5/2 |
+        C3@5/2 E3@3/2 | F3@2/2 E3@3/2 | D3@4/2 C3@5/2 | G2@5/2 C3@2/2 |
     ",
 };
 
@@ -76,14 +76,14 @@ const SCALE: Score = Score {
     beats_per_bar: 4,
     beam_group: 1.0,
     // Fingering: the standard one-octave C major scale fingering for each
-    // hand. The black-key run after it is left to the fingering model.
+    // hand, then the black keys in their groups of two and three.
     right: "
         C4@1 D4@2 E4@3 F4@1 | G4@2 A4@3 B4@4 C5@5 | B4@4 A4@3 G4@2 F4@1 | E4@3 D4@2 C4@1/2 |
-        C#4 D#4 F#4 G#4 | A#4/4 |
+        C#4@2 D#4@3 F#4@2 G#4@3 | A#4@4/4 |
     ",
     left: "
         C3@5 D3@4 E3@3 F3@2 | G3@1 A3@3 B3@2 C4@1 | B3@2 A3@3 G3@1 F3@2 | E3@3 D3@4 C3@5/2 |
-        C#3 D#3 F#3 G#3 | A#3/4 |
+        C#3@3 D#3@2 F#3@4 G#3@3 | A#3@2/4 |
     ",
 };
 
@@ -96,31 +96,33 @@ const FUR_ELISE: Score = Score {
     beam_group: 3.0,
     right: "
         !pp
-        R/2 E5/0.5 D#5/0.5 |
-        E5/0.5 D#5/0.5 E5/0.5 B4/0.5 D5/0.5 C5/0.5 |
-        A4 R/0.5 C4/0.5 E4/0.5 A4/0.5 |
-        B4 R/0.5 E4/0.5 G#4/0.5 B4/0.5 |
-        C5 R/0.5 E4/0.5 E5/0.5 D#5/0.5 |
-        E5/0.5 D#5/0.5 E5/0.5 B4/0.5 D5/0.5 C5/0.5 |
-        A4 R/0.5 C4/0.5 E4/0.5 A4/0.5 |
-        B4 R/0.5 E4/0.5 C5/0.5 B4/0.5 |
-        A4/3 |
+        R/2 E5@5/0.5 D#5@4/0.5 |
+        E5@5/0.5 D#5@4/0.5 E5@5/0.5 B4@2/0.5 D5@4/0.5 C5@3/0.5 |
+        A4@1 R/0.5 C4@1/0.5 E4@2/0.5 A4@3/0.5 |
+        B4@4 R/0.5 E4@1/0.5 G#4@3/0.5 B4@4/0.5 |
+        C5@5 R/0.5 E4@1/0.5 E5@5/0.5 D#5@4/0.5 |
+        E5@5/0.5 D#5@4/0.5 E5@5/0.5 B4@2/0.5 D5@4/0.5 C5@3/0.5 |
+        A4@1 R/0.5 C4@1/0.5 E4@2/0.5 A4@3/0.5 |
+        B4@4 R/0.5 E4@1/0.5 C5@4/0.5 B4@3/0.5 |
+        A4@2/3 |
     ",
     left: "
         !pp
         R/3 | R/3 |
-        A2/0.5 E3/0.5 A3/0.5 R/1.5 |
-        E2/0.5 E3/0.5 G#3/0.5 R/1.5 |
-        A2/0.5 E3/0.5 A3/0.5 R/1.5 |
+        A2@5/0.5 E3@2/0.5 A3@1/0.5 R/1.5 |
+        E2@5/0.5 E3@2/0.5 G#3@1/0.5 R/1.5 |
+        A2@5/0.5 E3@2/0.5 A3@1/0.5 R/1.5 |
         R/3 |
-        A2/0.5 E3/0.5 A3/0.5 R/1.5 |
-        E2/0.5 E3/0.5 G#3/0.5 R/1.5 |
-        A2/3 |
+        A2@5/0.5 E3@2/0.5 A3@1/0.5 R/1.5 |
+        E2@5/0.5 E3@2/0.5 G#3@1/0.5 R/1.5 |
+        A2@5/3 |
     ",
 };
 
 /// The opening phrase twice, as written: the first time it stops on A, the
-/// second time it comes home to G.
+/// second time it comes home to G. The repeat is fingered as the first
+/// time; the closing A B A G F# G sits a finger higher, so F# takes the
+/// thumb.
 const MINUET: Score = Score {
     title: "Minuet in G (Petzold), simplified",
     bpm: 120.0,
@@ -128,25 +130,25 @@ const MINUET: Score = Score {
     beam_group: 1.0,
     right: "
         !mf
-        D5 G4/0.5 A4/0.5 B4/0.5 C5/0.5 | D5 G4 G4 |
-        E5 C5/0.5 D5/0.5 E5/0.5 F#5/0.5 | G5 G4 G4 |
-        C5 D5/0.5 C5/0.5 B4/0.5 A4/0.5 | B4 C5/0.5 B4/0.5 A4/0.5 G4/0.5 |
-        F#4 G4/0.5 A4/0.5 B4/0.5 G4/0.5 | A4/3 |
-        D5 G4/0.5 A4/0.5 B4/0.5 C5/0.5 | D5 G4 G4 |
-        E5 C5/0.5 D5/0.5 E5/0.5 F#5/0.5 | G5 G4 G4 |
-        C5 D5/0.5 C5/0.5 B4/0.5 A4/0.5 | B4 C5/0.5 B4/0.5 A4/0.5 G4/0.5 |
-        A4 B4/0.5 A4/0.5 G4/0.5 F#4/0.5 | G4/3 |
+        D5@5 G4@1/0.5 A4@2/0.5 B4@3/0.5 C5@4/0.5 | D5@5 G4@1 G4@1 |
+        E5@3 C5@1/0.5 D5@2/0.5 E5@3/0.5 F#5@4/0.5 | G5@5 G4@1 G4@1 |
+        C5@4 D5@5/0.5 C5@4/0.5 B4@3/0.5 A4@2/0.5 | B4@3 C5@4/0.5 B4@3/0.5 A4@2/0.5 G4@1/0.5 |
+        F#4@2 G4@1/0.5 A4@2/0.5 B4@3/0.5 G4@1/0.5 | A4@2/3 |
+        D5@5 G4@1/0.5 A4@2/0.5 B4@3/0.5 C5@4/0.5 | D5@5 G4@1 G4@1 |
+        E5@3 C5@1/0.5 D5@2/0.5 E5@3/0.5 F#5@4/0.5 | G5@5 G4@1 G4@1 |
+        C5@4 D5@5/0.5 C5@4/0.5 B4@3/0.5 A4@2/0.5 | B4@3 C5@4/0.5 B4@3/0.5 A4@2/0.5 G4@1/0.5 |
+        A4@3 B4@4/0.5 A4@3/0.5 G4@2/0.5 F#4@1/0.5 | G4@2/3 |
     ",
     left: "
         !mf
-        G3+B3/2 A3 | B3/3 |
-        C4/3 | B3/3 |
-        A3/3 | G3/3 |
-        D4 B3 G3 | D4 D3/2 |
-        G3+B3/2 A3 | B3/3 |
-        C4/3 | B3/3 |
-        A3/3 | G3/3 |
-        C4 D4 D3 | G3/2 G2 |
+        G3@5+B3@3/2 A3@4 | B3@3/3 |
+        C4@2/3 | B3@3/3 |
+        A3@4/3 | G3@5/3 |
+        D4@1 B3@3 G3@5 | D4@1 D3@5/2 |
+        G3@5+B3@3/2 A3@4 | B3@3/3 |
+        C4@2/3 | B3@3/3 |
+        A3@4/3 | G3@5/3 |
+        C4@2 D4@1 D3@5 | G3@1/2 G2@5 |
     ",
 };
 

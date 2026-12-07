@@ -167,7 +167,7 @@ impl Song {
             return Err(Error::EmptySong);
         }
         notes.sort_by(|a, b| a.start.0.total_cmp(&b.start.0).then(a.pitch.cmp(&b.pitch)));
-        let fingers = fingering::assign(&notes);
+        let fingers = fingering::assign(&notes, tempo.bar_length());
         let shifts = fingering::position_shifts(&notes, &fingers);
         let key = KeySignature::infer(notes.iter().map(|n| (n.pitch, n.duration.0)));
         Ok(Self {

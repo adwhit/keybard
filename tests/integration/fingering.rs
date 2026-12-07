@@ -182,3 +182,112 @@ fn shifts_mark_where_the_hand_moves() {
     let left = shifts("G3 F3 E3 D3 C3 B2 A2 G2", Hand::Left);
     assert_eq!(left.iter().filter(|s| **s).count(), 1, "{left:?}");
 }
+
+/// The fingers of `hand`'s notes in bars `first..=last` (4/4).
+fn bar_fingers(song: &Song, hand: Hand, first: u32, last: u32) -> Vec<(u8, u8)> {
+    let bar = song.tempo.seconds_per_beat.0 * 4.0;
+    song.iter()
+        .filter(|(_, n)| n.hand == hand)
+        .filter(|(_, n)| {
+            let b = (n.start.0 / bar + 1e-3).floor() as u32 + 1;
+            (first..=last).contains(&b)
+        })
+        .map(|(id, n)| (n.pitch.value(), song.finger(id).number()))
+        .collect()
+}
+
+#[test]
+fn a_repeated_passage_is_fingered_the_same_each_time() {
+    // Twinkle's last four bars repeat its first four.
+    let song = BuiltinSong::Twinkle.load().unwrap();
+    [Hand::Right, Hand::Left].into_iter().for_each(|hand| {
+        let opening = bar_fingers(&song, hand, 1, 4);
+        let reprise = bar_fingers(&song, hand, 9, 12);
+        assert!(!opening.is_empty());
+        assert_eq!(opening, reprise, "{hand:?}");
+    });
+    // Whatever comes just before the repeat.
+    let line = "C4 E4 F4 E4 D4 C4 | G4 B4 | C4 E4 F4 E4 D4 C4";
+    let all = fingers(line, Hand::Right);
+    assert_eq!(all[..6], all[8..], "{all:?}");
+}
+
+#[test]
+fn written_fingers_still_win_in_a_repeat() {
+    let all = fingers("C4 D4 E4 F4 G4 C4 D4 E4@1 F4 G4", Hand::Right);
+    assert_eq!(all[..5], [1, 2, 3, 4, 5]);
+    assert_eq!(all[7], 1, "the pin holds");
+    assert_ne!(all[5..], all[..5], "an annotated copy isn't a repeat");
+}
+
+#[test]
+fn a_motif_recurring_at_another_point_in_the_bar_is_not_a_repeat() {
+    // Bar 5's "F F E E D" starts mid-bar; bar 3's starts on the downbeat. The
+    // middle section keeps its own natural fingering from G with the pinky.
+    let song = BuiltinSong::Twinkle.load().unwrap();
+    assert_eq!(
+        bar_fingers(&song, Hand::Right, 5, 6),
+        vec![
+            (67, 5),
+            (67, 5),
+            (65, 4),
+            (65, 4),
+            (64, 3),
+            (64, 3),
+            (62, 2)
+        ]
+    );
+}
+
+#[test]
+fn every_builtin_note_has_its_fingering_written_in() {
+    use clap::ValueEnum;
+    BuiltinSong::value_variants().iter().for_each(|b| {
+        let song = b.load().unwrap();
+        let bare: Vec<String> = song
+            .iter()
+            .filter(|(_, n)| n.finger.is_none())
+            .map(|(_, n)| format!("{:?} {}", n.hand, n.pitch))
+            .collect();
+        assert!(bare.is_empty(), "{b:?}: {bare:?}");
+    });
+}
+
+/// `hand`'s (pitch, finger) pairs in order.
+fn written(song: BuiltinSong, hand: Hand) -> Vec<(u8, u8)> {
+    let song = song.load().unwrap();
+    song.iter()
+        .filter(|(_, n)| n.hand == hand)
+        .map(|(id, n)| (n.pitch.value(), song.finger(id).number()))
+        .collect()
+}
+
+fn fingers_of(pairs: &[(u8, u8)]) -> Vec<u8> {
+    pairs.iter().map(|(_, f)| *f).collect()
+}
+
+#[test]
+fn textbook_fingerings_in_the_builtin_songs() {
+    // The C major scale coming down: 5 4 3 2 1, the 3 over the thumb, 2 1.
+    let scale = written(BuiltinSong::Scale, Hand::Right);
+    assert_eq!(fingers_of(&scale[7..15]), [5, 4, 3, 2, 1, 3, 2, 1]);
+    // Fur Elise: E D# E D# E B D C A = 5 4 5 4 5 2 4 3 1.
+    let elise = written(BuiltinSong::FurElise, Hand::Right);
+    assert_eq!(fingers_of(&elise[..9]), [5, 4, 5, 4, 5, 2, 4, 3, 1]);
+    // Minuet in G, bars 5-8: 4 5 4 3 2 | 3 4 3 2 1 | 2 1 2 3 1 | 2, and the
+    // repeat's ending a finger higher: 3 4 3 2 1 | 2.
+    let minuet = written(BuiltinSong::Minuet, Hand::Right);
+    assert_eq!(
+        fingers_of(&minuet[16..32]),
+        [4, 5, 4, 3, 2, 3, 4, 3, 2, 1, 2, 1, 2, 3, 1, 2]
+    );
+    assert_eq!(fingers_of(&minuet[minuet.len() - 6..]), [3, 4, 3, 2, 1, 2]);
+    assert_eq!(
+        minuet[..26],
+        minuet[32..58],
+        "the repeat matches the first time"
+    );
+    // Left-hand open fifths are 5 and 1 (lowest note first).
+    let bass = written(BuiltinSong::JingleBells, Hand::Left);
+    assert_eq!(bass[..2], [(48, 5), (55, 1)]);
+}

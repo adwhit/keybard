@@ -229,12 +229,24 @@ may lift and resettle for a small cost, so one phrase doesn't bend the
 fingering of the one before. It works on any MIDI file.
 
 Scores can pin a finger with `@`, e.g. `E4@3/2` or `C4@1+E4+G4@5`. The
-optimiser keeps pinned notes fixed and plans the fingering around them. The
-simple built-in tunes pin the standard teaching fingering rather than trust
-the model: the C major scale in both hands, Twinkle's right hand, and the
-C-position right hand of Ode to Joy and Jingle Bells with pinky-and-thumb
-left-hand fifths. A comment on each score says which notes are still left to
-the model.
+optimiser keeps pinned notes fixed and plans the fingering around them.
+
+Every built-in song has its fingering written in this way, following the
+usual beginner editions: the C major scale in both hands (1 2 3 1 2 3 4 5 up,
+5 4 3 2 1 3 2 1 down), Twinkle's standard teaching fingering (thumb on middle
+C, ring finger on G, pinky reaching to A), Ode to Joy and Jingle Bells in C
+position, the Minuet in G and Für Elise as commonly printed, and left-hand
+fifths and octaves on 5 and 1. Where editions differ (the arpeggios and last
+bar of the Für Elise excerpt, the low G in Ode to Joy's middle section, the
+Minuet's closing bar) one common choice is written in. The optimiser fingers
+MIDI files and anything a score leaves unmarked.
+
+A passage that comes back (the same notes, rhythm and written fingers,
+starting at the same point in the bar, at least four notes or chords long)
+is fingered exactly as it was the first time, so a reprise doesn't change
+fingering just because of what came before it. The optimiser solves once,
+holds every repeat and its original to the original's fingering, and solves
+again so the moves into and out of each repeat still fit.
 
 The finger shows as a bold digit on each bar (F1 cycles labels: fingers and
 names, fingers, names, off), beside each notehead in the notation, and as a

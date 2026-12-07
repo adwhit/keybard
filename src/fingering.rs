@@ -18,9 +18,13 @@
 //!
 //! The left hand is handled by mirroring pitch, so finger 1 is always the
 //! finger nearest the middle of the keyboard.
+//!
+//! A passage that comes back (same notes, rhythm and written fingers,
+//! starting at the same point in the bar) is fingered the same way every time: learners memorise fingering with the
+//! notes, so a reprise shouldn't change it because of what came just before.
 
 use crate::music::{KeyColor, MidiNote};
-use crate::song::{Hand, Note};
+use crate::song::{Hand, Note, Seconds};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Finger {
@@ -320,21 +324,149 @@ fn solve(groups: &[Group]) -> Vec<Vec<Finger>> {
         .collect()
 }
 
-/// A finger for every note, in the same order as `notes`.
-pub fn assign(notes: &[Note]) -> Vec<Finger> {
+/// The shortest run of chords (or single notes) treated as a repeat.
+const MIN_REPEAT: usize = 4;
+
+/// What makes two chords "the same" for spotting repeats: their notes, any
+/// written fingers, where they fall in the bar and when the next chord comes.
+#[derive(Debug, PartialEq)]
+struct Token {
+    /// Milliseconds into the bar.
+    in_bar: i64,
+    pitches: Vec<MidiNote>,
+    pins: Vec<Option<Finger>>,
+    /// Milliseconds to the next chord in this hand, if there is one.
+    gap: Option<i64>,
+}
+
+fn tokens(groups: &[Group], notes: &[Note], bar: Seconds) -> Vec<Token> {
+    let ms = |seconds: f32| (seconds * 1000.0).round() as i64;
+    groups
+        .iter()
+        .enumerate()
+        .map(|(g, group)| Token {
+            in_bar: ms(notes[group.notes[0]].start.0.rem_euclid(bar.0.max(1e-3))),
+            pitches: group.notes.iter().map(|i| notes[*i].pitch).collect(),
+            pins: group.notes.iter().map(|i| notes[*i].finger).collect(),
+            gap: groups
+                .get(g + 1)
+                .map(|next| ms(notes[next.notes[0]].start.0 - notes[group.notes[0]].start.0)),
+        })
+        .collect()
+}
+
+/// How far the passage starting at `later` matches the one at `earlier`
+/// without overlapping it. Both must start at the same point in the bar;
+/// the last chord's gap to whatever follows doesn't have to match.
+fn match_len(tokens: &[Token], earlier: usize, later: usize) -> usize {
+    (0..)
+        .take_while(|k| {
+            let (a, b) = (earlier + k, later + k);
+            b < tokens.len()
+                && a < later
+                && tokens[a].pitches == tokens[b].pitches
+                && tokens[a].pins == tokens[b].pins
+                && if *k == 0 {
+                    tokens[a].in_bar == tokens[b].in_bar
+                } else {
+                    tokens[a - 1].gap == tokens[b - 1].gap
+                }
+        })
+        .count()
+}
+
+/// Whether the match at (`earlier`, `later`) is the tail of one starting a
+/// chord before each.
+fn extends_back(tokens: &[Token], earlier: usize, later: usize) -> bool {
+    earlier > 0 && {
+        let (a, b) = (&tokens[earlier - 1], &tokens[later - 1]);
+        a.pitches == b.pitches && a.pins == b.pins && a.in_bar == b.in_bar && a.gap == b.gap
+    }
+}
+
+/// For each chord, the earlier chord it repeats (as part of a passage at
+/// least [`MIN_REPEAT`] long), traced back to the first time it was played.
+/// The longest repeats are taken first, so a whole phrase coming back wins
+/// over a few notes that happen to recur across a phrase boundary.
+fn repeats(tokens: &[Token]) -> Vec<Option<usize>> {
+    // Only matches that can't be extended backwards: the rest are tails of
+    // those, and skipping them keeps very repetitive music quick.
+    let mut candidates: Vec<(usize, usize, usize)> = (1..tokens.len())
+        .flat_map(|later| {
+            (0..later)
+                .filter(move |earlier| !extends_back(tokens, *earlier, later))
+                .filter_map(move |earlier| {
+                    let len = match_len(tokens, earlier, later);
+                    (len >= MIN_REPEAT).then_some((len, earlier, later))
+                })
+        })
+        .collect();
+    candidates.sort_by_key(|(len, earlier, later)| (std::cmp::Reverse(*len), *later, *earlier));
+    let mut source: Vec<Option<usize>> = vec![None; tokens.len()];
+    candidates.into_iter().for_each(|(len, earlier, later)| {
+        // Whatever of it is still free, if that's still long enough.
+        let free = source[later..later + len]
+            .iter()
+            .take_while(|s| s.is_none())
+            .count();
+        if free >= MIN_REPEAT {
+            (0..free).for_each(|k| source[later + k] = Some(earlier + k));
+        }
+    });
+    // Copies of copies go back to the first playing (sources are always
+    // earlier, so this ends).
+    (0..source.len()).for_each(|g| {
+        if let Some(mut original) = source[g] {
+            while let Some(earlier) = source[original] {
+                original = earlier;
+            }
+            source[g] = Some(original);
+        }
+    });
+    source
+}
+
+/// Solve, then hold every repeated passage (and the original it repeats)
+/// to the original's fingering and solve again, so the joins around them
+/// still fit.
+fn solve_consistently(
+    groups: Vec<Group>,
+    notes: &[Note],
+    bar: Seconds,
+) -> (Vec<Group>, Vec<Vec<Finger>>) {
+    let first = solve(&groups);
+    let source = repeats(&tokens(&groups, notes, bar));
+    let repeated: Vec<bool> = (0..groups.len())
+        .map(|g| source[g].is_some() || source.contains(&Some(g)))
+        .collect();
+    let held: Vec<Group> = groups
+        .into_iter()
+        .enumerate()
+        .map(|(g, mut group)| {
+            let want = &first[source[g].unwrap_or(g)];
+            if repeated[g] && group.options.contains(want) {
+                group.options = vec![want.clone()];
+            }
+            group
+        })
+        .collect();
+    let chosen = solve(&held);
+    (held, chosen)
+}
+
+/// A finger for every note, in the same order as `notes`, for music with
+/// bars `bar` long.
+pub fn assign(notes: &[Note], bar: Seconds) -> Vec<Finger> {
     let mut fingers = vec![Finger::Middle; notes.len()];
     [Hand::Right, Hand::Left].into_iter().for_each(|hand| {
-        let groups = groups_for(notes, hand);
-        solve(&groups)
-            .into_iter()
-            .zip(&groups)
-            .for_each(|(chosen, group)| {
-                group
-                    .notes
-                    .iter()
-                    .zip(chosen)
-                    .for_each(|(i, f)| fingers[*i] = f);
-            });
+        let (groups, chosen) = solve_consistently(groups_for(notes, hand), notes, bar);
+        chosen.into_iter().zip(&groups).for_each(|(chosen, group)| {
+            group
+                .notes
+                .iter()
+                .zip(chosen)
+                .for_each(|(i, f)| fingers[*i] = f);
+        });
     });
     fingers
 }
