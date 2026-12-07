@@ -1,5 +1,6 @@
 //! Practice tools: looping a section of the song.
 
+use crate::performance::Speed;
 use crate::song::{Seconds, Tempo};
 
 /// The 0-based first bar of the `window`-bar stretch with the lowest
@@ -71,11 +72,12 @@ impl LoopRegion {
 pub const DRILL_START_SPEED: f32 = 0.7;
 const TRAINER_STEP: f32 = 0.05;
 
-/// The speed for the next pass of a loop: a clean pass earns a step towards
-/// full tempo; anything else holds. Speeds above full tempo are left alone.
+/// The speed for the next pass of a loop: a clean pass earns a step up,
+/// through full tempo and on to the fastest speed; anything else holds.
 pub fn trainer_speed(current: f32, clean: bool) -> f32 {
-    match (clean, current < 1.0) {
-        (true, true) => (current + TRAINER_STEP).min(1.0),
-        _ => current,
+    if clean {
+        (current + TRAINER_STEP).min(Speed::MAX.get())
+    } else {
+        current
     }
 }

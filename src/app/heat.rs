@@ -1,6 +1,7 @@
 //! Streak "heat": the backdrop and hit line warm up as the multiplier
-//! climbs, "ON FIRE!" at the top with embers drifting up, and a cool-down
-//! when the streak breaks.
+//! climbs, with embers drifting up once on fire, and a cool-down when the
+//! streak breaks. Only breaking it gets a banner: an "ON FIRE!" one read too
+//! much like "STREAK LOST" and pulled the eye mid-streak.
 
 use bevy::prelude::*;
 
@@ -46,16 +47,11 @@ fn tint_backdrop(glow: Res<HeatGlow>, mut backdrop: Single<&mut Sprite, With<Bac
 fn announce(mut commands: Commands, judge: Res<Judge>, mut last: Local<Option<Heat>>) {
     let heat = judge.0.score().heat();
     let previous = last.replace(heat).unwrap_or(Heat::Cold);
-    let banner = match (previous, heat) {
-        (p, Heat::OnFire) if p != Heat::OnFire => Some(("ON FIRE!", palette::FIRE)),
-        (Heat::Hot | Heat::OnFire, Heat::Cold) => Some(("STREAK LOST", palette::MISSED)),
-        _ => None,
-    };
-    if let Some((text, color)) = banner {
+    if matches!(previous, Heat::Hot | Heat::OnFire) && heat == Heat::Cold {
         popup(
             &mut commands,
-            text,
-            color,
+            "STREAK LOST",
+            palette::MISSED,
             Vec2::new(0.0, 110.0),
             30.0,
             Emphasis::Loud,

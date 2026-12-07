@@ -1,3 +1,4 @@
+use keybard::performance::Speed;
 use keybard::practice::LoopRegion;
 use keybard::song::{Seconds, Tempo};
 
@@ -81,12 +82,11 @@ fn the_speed_trainer_steps_up_after_clean_passes_only() {
         0.7,
         "a messy pass holds the speed"
     );
-    assert_eq!(trainer_speed(0.98, true), 1.0, "capped at full tempo");
-    assert_eq!(trainer_speed(1.0, true), 1.0);
-    assert_eq!(
-        trainer_speed(1.3, true),
-        1.3,
-        "never slows a fast player down"
-    );
+    // Past full tempo it keeps climbing, up to the fastest speed there is.
+    assert!((trainer_speed(1.0, true) - 1.05).abs() < 1e-6);
+    assert!((trainer_speed(1.3, true) - 1.35).abs() < 1e-6);
+    assert_eq!(trainer_speed(1.3, false), 1.3, "never slowed down");
+    assert_eq!(trainer_speed(1.98, true), Speed::MAX.get(), "capped");
+    assert_eq!(trainer_speed(Speed::MAX.get(), true), Speed::MAX.get());
     const { assert!(DRILL_START_SPEED < 1.0) };
 }

@@ -289,7 +289,7 @@ fn autopilot_jitter_is_bounded_and_varied() {
 }
 
 #[test]
-fn a_hot_streak_sets_the_screen_on_fire_and_breaking_it_cools_down() {
+fn a_hot_streak_warms_the_screen_quietly_and_breaking_it_cools_down() {
     use keybard::app::heat::{Ember, HeatGlow};
     use keybard::performance::Heat;
     let tempo = Tempo::from_bpm(240.0, 4);
@@ -307,7 +307,8 @@ fn a_hot_streak_sets_the_screen_on_fire_and_breaking_it_cools_down() {
         h.app.update();
         saw_on_fire_banner |= h.texts().contains(&"ON FIRE!".to_owned());
     });
-    assert!(saw_on_fire_banner);
+    // No banner: it read too much like "STREAK LOST" and distracted.
+    assert!(!saw_on_fire_banner);
     assert!(h.world().resource::<HeatGlow>().0 > 0.9);
     assert!(h.count::<Ember>() > 10, "embers drift up");
 

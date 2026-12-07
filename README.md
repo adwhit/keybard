@@ -228,8 +228,8 @@ many passes were clean, and the last pass's hits, misses and wrong notes. The
 section is highlighted on the progress strip. F3 again stops looping.
 
 In Wait and Play the loop doubles as a speed trainer. Each clean pass (no
-misses or wrong notes) raises the speed 5% ("SPEED 75%"), up to full tempo,
-and a messy pass holds it. Drilling your weakest bars from the results card
+misses or wrong notes) raises the speed 5% ("SPEED 75%"), on past full tempo
+up to 200%, and a messy pass holds it. Drilling your weakest bars from the results card
 starts at 70%.
 
 ### Dynamics
@@ -355,8 +355,8 @@ PERFECT/GREAT/GOOD/MISS labels that drift up from the key, a faint combo
 counter that warms to lavender as the multiplier climbs, "try E4" hints on wrong
 notes (with the right key flashing), combo milestones, a quiet "Perfect bar"
 note at the right edge when every note of a bar is Perfect, streak heat (the
-backdrop deepens from violet to burgundy as the multiplier climbs, "ON FIRE!" with drifting embers at
-x4, and "STREAK LOST" when you break it), an early/late readout in ms, and a progress strip
+backdrop deepens from violet to burgundy as the multiplier climbs, embers
+drift up at x4, and "STREAK LOST" shows when you break it), an early/late readout in ms, and a progress strip
 that records every judgement as a coloured tick.
 
 ### Controls
