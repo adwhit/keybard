@@ -16,7 +16,7 @@ use super::songs::{Playlist, Titles};
 use super::transport::{Metronome, Transport};
 use super::widgets::capitalise;
 use super::{Judge, Phase};
-use crate::performance::{Hands, PlayMode};
+use crate::performance::{Hands, Wait};
 
 /// The installed menus; they must live (on the main thread) as long as the
 /// app does.
@@ -101,13 +101,14 @@ fn install(world: &mut World) {
         .collect();
     let mut song_items: Vec<&dyn IsMenuItem> = Vec::new();
     let start_screen = item(Control::OpenMenu, "Start Screen");
-    let start = item(Control::StartSong, "Start Song");
+    let start = item(Control::Play, "Play Song");
+    let listen = item(Control::Listen, "Listen to Song");
     let (sep_a, sep_b) = (separator(), separator());
     let (previous, next) = (
         item(Control::PreviousSong, "Previous Song"),
         item(Control::NextSong, "Next Song"),
     );
-    song_items.extend([&start_screen as &dyn IsMenuItem, &start, &sep_a]);
+    song_items.extend([&start_screen as &dyn IsMenuItem, &start, &listen, &sep_a]);
     song_items.extend(songs.iter().map(|s| s as &dyn IsMenuItem));
     song_items.extend([&sep_b as &dyn IsMenuItem, &previous, &next]);
     let song_menu = submenu("Song", &song_items);
@@ -130,17 +131,13 @@ fn install(world: &mut World) {
         ],
     );
 
-    let modes: Vec<CheckMenuItem> = PlayMode::ALL
-        .into_iter()
-        .map(|m| check(Control::SetMode(m), m.label(), &mut checks))
-        .collect();
+    let wait = check(Control::ToggleWait, "Wait for Each Note", &mut checks);
     let hands: Vec<CheckMenuItem> = Hands::ALL
         .into_iter()
         .map(|h| check(Control::SetHands(h), &capitalise(h.label()), &mut checks))
         .collect();
     let sep_c = separator();
-    let mut mode_items: Vec<&dyn IsMenuItem> = modes.iter().map(|m| m as &dyn IsMenuItem).collect();
-    mode_items.push(&sep_c);
+    let mut mode_items: Vec<&dyn IsMenuItem> = vec![&wait, &sep_c];
     mode_items.extend(hands.iter().map(|h| h as &dyn IsMenuItem));
     let mode_menu = submenu("Mode", &mode_items);
 
@@ -211,7 +208,7 @@ fn sync_checks(
     };
     bar.checks.iter().for_each(|(control, item)| {
         let on = match *control {
-            Control::SetMode(mode) => mode == transport.mode,
+            Control::ToggleWait => transport.wait == Wait::On,
             Control::SetHands(hands) => hands == judge.0.hands(),
             Control::SelectSong(i) => i == playlist.current(),
             Control::ToggleSightReading => *view == View::SightReading,

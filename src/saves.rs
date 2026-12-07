@@ -14,7 +14,7 @@ use tracing::{info, warn};
 
 use crate::chord_keys::Inversion;
 use crate::error::Error;
-use crate::performance::{Hands, PlayMode, Speed};
+use crate::performance::{Hands, Speed, Wait};
 
 const MAX_NAME: usize = 20;
 const FIRST_PLAYER: &str = "Player 1";
@@ -94,7 +94,8 @@ impl BarLabels {
 /// Everything a player can adjust that is kept between runs.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Settings {
-    pub mode: PlayMode,
+    /// Whether your runs wait at each note.
+    pub wait: Wait,
     pub hands: Hands,
     pub speed: Speed,
     pub sight_reading: bool,
@@ -125,7 +126,7 @@ impl Settings {
             .collect::<Vec<_>>()
             .join(",");
         [
-            format!("mode={}", self.mode.label()),
+            format!("wait={}", self.wait == Wait::On),
             format!("hands={}", self.hands.label()),
             format!("speed={}", self.speed.get()),
             format!("sight_reading={}", self.sight_reading),
@@ -148,9 +149,9 @@ impl Settings {
             |mut s, (key, value)| {
                 let flag = value.parse::<bool>().ok();
                 match key.trim() {
-                    "mode" => {
-                        if let Some(m) = PlayMode::ALL.into_iter().find(|m| m.label() == value) {
-                            s.mode = m;
+                    "wait" => {
+                        if let Some(on) = flag {
+                            s.wait = if on { Wait::On } else { Wait::Off };
                         }
                     }
                     "hands" => {

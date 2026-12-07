@@ -165,7 +165,7 @@ fn wrap(
     looping.clean_passes += u32::from(pass.is_clean());
     looping.last_pass = Some(pass);
     looping.baseline = score;
-    if transport.mode.is_scored() {
+    if transport.mode().is_scored() {
         let speed = trainer_speed(transport.speed.get(), pass.is_clean());
         if speed != transport.speed.get() {
             info!(speed, "speed trainer stepped up");

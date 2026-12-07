@@ -380,7 +380,7 @@ fn perfect_bars(
         // The clock went back (restart, seek, loop): check those bars again.
         *next_bar = done;
     }
-    if !transport.mode.is_scored() {
+    if !transport.mode().is_scored() {
         *next_bar = done;
         return;
     }

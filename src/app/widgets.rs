@@ -129,7 +129,7 @@ pub fn capitalise(label: &str) -> String {
 /// Whether a button's setting is the one currently in effect.
 #[derive(Debug, Clone, Copy)]
 struct Settings {
-    mode: crate::performance::PlayMode,
+    wait: crate::performance::Wait,
     hands: crate::performance::Hands,
     song: usize,
     sight_reading: bool,
@@ -142,7 +142,7 @@ struct Settings {
 impl Settings {
     fn selects(self, control: Control) -> bool {
         match control {
-            Control::SetMode(mode) => mode == self.mode,
+            Control::ToggleWait => self.wait == crate::performance::Wait::On,
             Control::SetHands(hands) => hands == self.hands,
             Control::SelectSong(i) => i == self.song,
             Control::ToggleSightReading => self.sight_reading,
@@ -151,7 +151,7 @@ impl Settings {
             Control::ToggleLoop => self.looping,
             Control::ToggleSettings => self.results_settings,
             // The main action always stands out.
-            Control::StartSong => true,
+            Control::Play => true,
             _ => false,
         }
     }
@@ -195,7 +195,7 @@ fn style_buttons(
     results_settings: Res<ResultsSettings>,
 ) {
     let settings = Settings {
-        mode: transport.mode,
+        wait: transport.wait,
         hands: judge.0.hands(),
         song: playlist.current(),
         sight_reading: *view == View::SightReading,

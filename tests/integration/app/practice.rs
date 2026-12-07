@@ -86,8 +86,9 @@ fn looping_a_section_repeats_it_and_counts_passes() {
 fn drilling_ode_to_joy() -> Harness {
     Harness::build(Options {
         song: keybard::builtin::BuiltinSong::OdeToJoy.load().unwrap(),
+        run: Run::Play,
         settings: Settings {
-            mode: PlayMode::Play,
+            wait: Wait::Off,
             ..Settings::default()
         },
         midi_input: MidiInput::Disabled,
@@ -187,8 +188,9 @@ fn starting_with_a_loop_begins_just_before_that_bar() {
     let bar = song.tempo.bar_length();
     let mut h = Harness::build(Options {
         song,
+        run: Run::Play,
         settings: Settings {
-            mode: PlayMode::Wait,
+            wait: Wait::On,
             ..Settings::default()
         },
         midi_input: MidiInput::Disabled,

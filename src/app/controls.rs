@@ -13,7 +13,7 @@ use tracing::info;
 use super::input::{KeyEdge, NoteInput};
 use crate::chord_keys::ChordKey;
 use crate::music::{MidiNote, PitchClass};
-use crate::performance::{Hands, PlayMode};
+use crate::performance::Hands;
 
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Control {
@@ -23,8 +23,13 @@ pub enum Control {
     SeekForward,
     Slower,
     Faster,
-    CycleMode,
-    SetMode(PlayMode),
+    /// Play the song from the top (waiting at each note if Wait is on);
+    /// from the start screen, the results card or a finished listen.
+    Play,
+    /// Listen to the song from the top: it plays itself.
+    Listen,
+    /// Whether your runs wait for each note.
+    ToggleWait,
     CycleHands,
     SetHands(Hands),
     ToggleLoop,
@@ -39,8 +44,6 @@ pub enum Control {
     PreviousSong,
     NextSong,
     SelectSong(usize),
-    /// Leave the start screen and play the selected song.
-    StartSong,
     /// Back to the start screen.
     OpenMenu,
     /// The chord book (from the start screen).
@@ -68,7 +71,7 @@ impl Control {
             Self::SeekForward => KeyCode::ArrowRight,
             Self::Slower => KeyCode::ArrowDown,
             Self::Faster => KeyCode::ArrowUp,
-            Self::CycleMode => KeyCode::Tab,
+            Self::ToggleWait => KeyCode::Tab,
             Self::CycleHands => KeyCode::F2,
             Self::ToggleLoop => KeyCode::F3,
             Self::ToggleMetronome => KeyCode::F4,
@@ -80,9 +83,9 @@ impl Control {
             Self::PreviousSong => KeyCode::PageUp,
             Self::NextSong => KeyCode::PageDown,
             // Enter is "go": each screen reads only its own.
-            Self::StartSong | Self::StartDrill => KeyCode::Enter,
+            Self::Play | Self::StartDrill => KeyCode::Enter,
             Self::Back => KeyCode::Escape,
-            Self::SetMode(_)
+            Self::Listen
             | Self::SetHands(_)
             | Self::SelectSong(_)
             | Self::SelectPlayer(_)
@@ -101,7 +104,8 @@ impl Control {
         use PitchClass as P;
         Some(match self {
             // Navigation: the C major family.
-            Self::StartSong | Self::TogglePlay => ChordKey::major(P::C),
+            Self::Play | Self::TogglePlay => ChordKey::major(P::C),
+            Self::Listen => ChordKey::major(P::D),
             Self::NextSong => ChordKey::major(P::G),
             Self::ToggleLoop => ChordKey::major(P::F),
             Self::OpenMenu => ChordKey::minor(P::A),
@@ -113,9 +117,7 @@ impl Control {
             // below G.
             Self::Slower => ChordKey::sus4(P::F),
             Self::Faster => ChordKey::sus4(P::G),
-            Self::SetMode(PlayMode::Listen) => ChordKey::major(P::D),
-            Self::SetMode(PlayMode::Wait) => ChordKey::major(P::E),
-            Self::SetMode(PlayMode::Play) => ChordKey::major(P::A),
+            Self::ToggleWait => ChordKey::major(P::E),
             Self::SetHands(Hands::Both) => ChordKey::minor(P::D),
             Self::SetHands(Hands::Right) => ChordKey::minor(P::E),
             Self::SetHands(Hands::Left) => ChordKey::minor(P::B),
@@ -143,7 +145,6 @@ impl Control {
     /// A stable text id, e.g. for menu-bar items.
     pub fn id(self) -> String {
         match self {
-            Self::SetMode(mode) => format!("mode:{}", mode.label()),
             Self::SetHands(hands) => format!("hands:{}", hands.label()),
             Self::SelectSong(i) => format!("song:{i}"),
             Self::SelectPlayer(i) => format!("player:{i}"),
@@ -152,12 +153,6 @@ impl Control {
     }
 
     pub fn from_id(id: &str) -> Option<Self> {
-        if let Some(label) = id.strip_prefix("mode:") {
-            return PlayMode::ALL
-                .into_iter()
-                .find(|m| m.label() == label)
-                .map(Self::SetMode);
-        }
         if let Some(label) = id.strip_prefix("hands:") {
             return Hands::ALL
                 .into_iter()
@@ -174,14 +169,15 @@ impl Control {
     }
 
     /// Every command without a parameter.
-    const PLAIN: [Self; 25] = [
+    const PLAIN: [Self; 26] = [
         Self::TogglePlay,
         Self::Restart,
         Self::SeekBack,
         Self::SeekForward,
         Self::Slower,
         Self::Faster,
-        Self::CycleMode,
+        Self::Play,
+        Self::ToggleWait,
         Self::CycleHands,
         Self::ToggleLoop,
         Self::ToggleMetronome,
@@ -194,7 +190,7 @@ impl Control {
         Self::ToggleSettings,
         Self::PreviousSong,
         Self::NextSong,
-        Self::StartSong,
+        Self::Listen,
         Self::OpenMenu,
         Self::OpenPlayers,
         Self::NewPlayer,
@@ -210,7 +206,8 @@ impl Control {
         Self::SeekForward,
         Self::Slower,
         Self::Faster,
-        Self::CycleMode,
+        Self::Play,
+        Self::ToggleWait,
         Self::CycleHands,
         Self::ToggleLoop,
         Self::ToggleMetronome,
@@ -221,7 +218,6 @@ impl Control {
         Self::CycleLabels,
         Self::PreviousSong,
         Self::NextSong,
-        Self::StartSong,
         Self::StartDrill,
         Self::Back,
     ];

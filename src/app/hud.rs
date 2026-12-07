@@ -264,7 +264,7 @@ fn update_info(
             let first = looping.region.first_bar(tempo);
             let last = first + looping.region.bars(tempo) - 1;
             let mut line = format!("Looping bars {first}-{last} · pass {}", looping.passes + 1);
-            if transport.mode.is_scored() {
+            if transport.mode().is_scored() {
                 line.push_str(&format!(" · {} clean", looping.clean_passes));
                 if let Some(pass) = looping.last_pass {
                     line.push_str(&format!(
@@ -326,7 +326,7 @@ fn update_chips(
     let accent = palette::timing(Timing::Perfect);
     let plain = palette::HUD_TEXT;
     let wanted: Vec<(String, Color)> = [
-        Some((transport.mode.label().to_uppercase(), accent)),
+        Some((transport.mode().label().to_uppercase(), accent)),
         Some((capitalise(judge.0.hands().label()), plain)),
         Some((transport.speed.label(), plain)),
         (*metronome == Metronome::On).then(|| ("Metronome".to_owned(), plain)),
@@ -358,7 +358,7 @@ fn current_best(
 ) -> Option<Best> {
     bests.records.best(&RecordKey {
         title: song.0.title.clone(),
-        mode: transport.mode,
+        mode: transport.mode(),
         hands: judge.0.hands(),
     })
 }
@@ -388,7 +388,7 @@ fn update_score(
     bests: Res<Bests>,
     song: Res<ActiveSong>,
 ) {
-    let scored = transport.mode.is_scored();
+    let scored = transport.mode().is_scored();
     card.set_if_neq(if scored {
         Visibility::Inherited
     } else {
@@ -436,7 +436,7 @@ fn best_beaten(
 ) {
     let best = current_best(&bests, &song, &judge, &transport);
     let points = judge.0.score().points;
-    let ahead = transport.mode.is_scored()
+    let ahead = transport.mode().is_scored()
         && transport.state == PlayState::Playing
         && matches!(records::chase(points, best), Chase::Ahead { .. });
     // A restart drops back behind and re-arms the pop.

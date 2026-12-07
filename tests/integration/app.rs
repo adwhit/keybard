@@ -26,7 +26,7 @@ use keybard::app::{
 };
 use keybard::layout;
 use keybard::music::{KeyColor, MidiNote};
-use keybard::performance::{Hands, NoteStatus, PlayMode, Score, Speed, Timing};
+use keybard::performance::{Hands, NoteStatus, PlayMode, Run, Score, Speed, Timing, Wait};
 use keybard::records::{RecordKey, Records, Submission};
 use keybard::saves::{SaveFile, Saves, Settings};
 use keybard::song::{Hand, NoteId, Seconds, Song, Tempo, parse_voice};
@@ -52,8 +52,9 @@ impl Harness {
             loop_from: None,
             playlist: Default::default(),
             screen: keybard::app::menu::Screen::Song,
+            run: mode.split().0,
             settings: Settings {
-                mode,
+                wait: mode.split().1,
                 ..Settings::default()
             },
             saves,
@@ -309,8 +310,9 @@ fn playlist_harness(mode: PlayMode) -> Harness {
         loop_from: None,
         playlist,
         screen: keybard::app::menu::Screen::Song,
+        run: mode.split().0,
         settings: Settings {
-            mode,
+            wait: mode.split().1,
             ..Settings::default()
         },
         saves: Saves::memory(),

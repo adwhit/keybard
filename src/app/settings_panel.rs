@@ -1,4 +1,4 @@
-//! The settings panel: speed, mode, hands, view and sound, each button
+//! The settings panel: speed, waiting, hands, view and sound, each button
 //! pressable by its chord. The same panel appears on the start screen, on
 //! the pause panel and, behind its Settings button, on the results card.
 
@@ -9,10 +9,10 @@ use super::controls::Control;
 use super::transport::Transport;
 use super::widgets::{button, capitalise, section_label};
 use super::{Phase, fonts, palette};
-use crate::performance::{Hands, PlayMode, Timing};
+use crate::performance::{Hands, Timing, Wait};
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (show_speed, show_mode_hint).in_set(Phase::Present));
+    app.add_systems(Update, (show_speed, show_wait_hint).in_set(Phase::Present));
 }
 
 /// The settings panel's root.
@@ -23,13 +23,11 @@ pub struct SettingsPanel;
 #[derive(Component, Debug)]
 struct SpeedReadout;
 
-/// What the chosen mode does, under the mode buttons.
+/// What the Wait toggle does, beside it.
 #[derive(Component, Debug)]
-struct ModeHint;
+struct WaitHint;
 
 const BUTTON_SIZE: f32 = 15.0;
-/// The section labels' width plus the gap after them: where buttons start.
-const BUTTONS_INDENT: f32 = 84.0;
 
 pub fn row(children: impl Bundle) -> impl Bundle {
     (
@@ -43,7 +41,7 @@ pub fn row(children: impl Bundle) -> impl Bundle {
     )
 }
 
-/// A labelled row of buttons: "MODE  [Play] [Listen] [Wait]".
+/// A labelled row of buttons: "HANDS  [Both] [Right] [Left]".
 fn section(label: &str, buttons: impl Bundle) -> impl Bundle {
     row((Children::spawn((
         Spawn(section_label(label)),
@@ -73,8 +71,6 @@ pub fn spawn_settings_panel<'a>(
     parent: &'a mut ChildSpawnerCommands,
     display: Display,
 ) -> EntityCommands<'a> {
-    let modes =
-        PlayMode::ALL.map(|m| button(Control::SetMode(m), capitalise(m.label()), BUTTON_SIZE));
     let hands =
         Hands::ALL.map(|h| button(Control::SetHands(h), capitalise(h.label()), BUTTON_SIZE));
     let mut panel = parent.spawn((
@@ -118,18 +114,16 @@ pub fn spawn_settings_panel<'a>(
             )),
         ));
         panel.spawn(section(
-            "MODE",
-            Children::spawn(SpawnIter(modes.into_iter())),
-        ));
-        panel.spawn((
-            ModeHint,
-            Text::new(mode_hint(PlayMode::Play)),
-            fonts::regular(13.0),
-            TextColor(palette::HUD_DIM),
-            Node {
-                margin: UiRect::left(Val::Px(BUTTONS_INDENT)),
-                ..default()
-            },
+            "PLAYING",
+            Children::spawn((
+                Spawn(button(Control::ToggleWait, "Wait for me", BUTTON_SIZE)),
+                Spawn((
+                    WaitHint,
+                    Text::new(wait_hint(Wait::Off)),
+                    fonts::regular(13.0),
+                    TextColor(palette::HUD_DIM),
+                )),
+            )),
         ));
         panel.spawn(section(
             "HANDS",
@@ -153,11 +147,10 @@ pub fn spawn_settings_panel<'a>(
     panel
 }
 
-fn mode_hint(mode: PlayMode) -> &'static str {
-    match mode {
-        PlayMode::Listen => "Listen: watch and hear the song; nothing is scored.",
-        PlayMode::Wait => "Wait: the music waits until you play each right note.",
-        PlayMode::Play => "Play: keep up in time; scored and graded.",
+fn wait_hint(wait: Wait) -> &'static str {
+    match wait {
+        Wait::On => "The music waits until you play each right note.",
+        Wait::Off => "Keep up in time with the music.",
     }
 }
 
@@ -170,11 +163,11 @@ fn show_speed(transport: Res<Transport>, mut readouts: Query<&mut Text, With<Spe
     });
 }
 
-fn show_mode_hint(
+fn show_wait_hint(
     transport: Res<Transport>,
-    mut hints: Query<&mut Text, (With<ModeHint>, Without<SpeedReadout>)>,
+    mut hints: Query<&mut Text, (With<WaitHint>, Without<SpeedReadout>)>,
 ) {
-    let wanted = mode_hint(transport.mode);
+    let wanted = wait_hint(transport.wait);
     hints.iter_mut().for_each(|mut hint| {
         if hint.0 != wanted {
             hint.0 = wanted.to_owned();

@@ -287,7 +287,7 @@ impl Switch<'_> {
         *self.unlocked = Unlocked::open(profile.store(SaveFile::Achievements));
         self.practice.switch(profile.store(SaveFile::Practice));
         let settings = profile.saves.load_settings(&profile.player);
-        self.transport.mode = settings.mode;
+        self.transport.wait = settings.wait;
         self.transport.speed = settings.speed;
         self.judge.0.set_hands(settings.hands);
         *self.view = if settings.sight_reading {
@@ -347,7 +347,7 @@ fn gather(
     chord_book: BTreeSet<(usize, Inversion)>,
 ) -> Settings {
     Settings {
-        mode: transport.mode,
+        wait: transport.wait,
         hands: judge.0.hands(),
         speed: transport.speed,
         sight_reading: view == View::SightReading,

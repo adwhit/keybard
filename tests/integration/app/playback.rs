@@ -87,8 +87,10 @@ fn transport_controls() {
     h.tap(KeyCode::Space);
     assert_eq!(h.transport().state, PlayState::Playing);
 
+    // Tab toggles Wait, for runs you play; this one is a listen.
     h.tap(KeyCode::Tab);
-    assert_eq!(h.transport().mode, PlayMode::Wait);
+    assert_eq!(h.transport().wait, Wait::On);
+    assert_eq!(h.transport().mode(), PlayMode::Listen);
 
     let before = h.transport().speed.get();
     h.tap(KeyCode::ArrowUp);
@@ -396,7 +398,7 @@ fn page_down_switches_to_the_next_song_and_rebuilds_everything() {
     assert_eq!(h.count::<PianoKey>(), range.notes().count());
     assert_eq!(h.score(), Score::default(), "fresh score");
     assert!(h.time().0 < 0.0, "starts with a lead-in");
-    assert_eq!(h.transport().mode, PlayMode::Play, "mode is kept");
+    assert_eq!(h.transport().mode(), PlayMode::Play, "mode is kept");
 
     // Wraps around both ways.
     h.tap(KeyCode::PageDown);

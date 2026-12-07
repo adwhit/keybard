@@ -8,7 +8,7 @@ use keybard::app::songs::{Playlist, SongSource};
 use keybard::app::{self, Backend, Logging, MidiInput, Options, Player, SnapshotPlan};
 use keybard::builtin::BuiltinSong;
 use keybard::midi_port::{self, PortChoice};
-use keybard::performance::{Hands, PlayMode};
+use keybard::performance::{Hands, PlayMode, Run};
 use keybard::saves::{PlayerName, Saves, Settings};
 use keybard::song::Seconds;
 use keybard::{midi_file, render};
@@ -64,7 +64,8 @@ struct Cli {
     /// screen, as do a MIDI file, --mode, --loop and --autopilot.
     #[arg(long, value_enum)]
     song: Option<BuiltinSong>,
-    /// Play mode (default play; Tab cycles in-app).
+    /// Start straight into a run: play, listen, or play with Wait on (Tab
+    /// toggles Wait in-app).
     #[arg(long, value_enum)]
     mode: Option<Mode>,
     /// Which hands you play; the computer plays the rest (F2 cycles in-app).
@@ -156,8 +157,14 @@ fn main() -> ExitCode {
     }
     // The player's saved settings, with anything given here taking over.
     let saved = saves.load_settings(&saves.current());
+    // --mode picks the first run; play or wait also sets the Wait toggle.
+    let (run, wait) = match cli.mode.map(PlayMode::from) {
+        Some(PlayMode::Listen) => (Run::Listen, saved.wait),
+        Some(mode) => mode.split(),
+        None => (Run::Play, saved.wait),
+    };
     let settings = Settings {
-        mode: cli.mode.map_or(saved.mode, Into::into),
+        wait,
         hands: cli.hands.map_or(saved.hands, Into::into),
         sight_reading: cli.sight_reading || saved.sight_reading,
         midi_muted: cli.mute_midi || saved.midi_muted,
@@ -223,6 +230,7 @@ fn main() -> ExitCode {
         || cli.loop_from.is_some();
     let exit = app::run(Options {
         song,
+        run,
         midi_input: match (cli.no_midi, &cli.midi_port) {
             (true, _) => MidiInput::Disabled,
             (false, Some(name)) => MidiInput::Enabled(PortChoice::Named(name.clone())),

@@ -61,7 +61,7 @@ use crate::dynamics::Touch;
 use crate::layout::{self, KeyRange};
 use crate::midi_port::PortChoice;
 use crate::music::MidiNote;
-use crate::performance::{Judgement, Performance};
+use crate::performance::{Judgement, Performance, Run};
 use crate::saves::{SaveFile, Saves, Settings};
 use crate::song::{NoteId, Song};
 use transport::{PlayState, Transport};
@@ -156,7 +156,9 @@ pub struct Options {
     pub playlist: songs::Playlist,
     /// Open on the start screen, or go straight into the song.
     pub screen: menu::Screen,
-    /// The settings to start with: mode, hands, view, metronome, labels,
+    /// Play or listen, for the first run when going straight into a song.
+    pub run: Run,
+    /// The settings to start with: wait, hands, view, metronome, labels,
     /// MIDI mute and chord-book progress.
     pub settings: Settings,
     /// Where players and their records are kept.
@@ -221,7 +223,7 @@ pub fn build(options: Options) -> App {
     let settings = options.settings.clone();
     let mut performance = Performance::new(&options.song);
     performance.set_hands(settings.hands);
-    let mut transport = Transport::new(settings.mode, options.song.tempo);
+    let mut transport = Transport::new(options.run, settings.wait, options.song.tempo);
     transport.speed = settings.speed;
     let profile = players::Profile {
         player: options.saves.current(),

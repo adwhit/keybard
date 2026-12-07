@@ -362,7 +362,7 @@ fn move_bars(
                 .0
                 .as_ref()
                 .is_some_and(|looping| !looping.region.contains(note.start));
-            let yours = !transport.mode.is_scored() || judge.0.is_players(&song.0, bar.0);
+            let yours = !transport.mode().is_scored() || judge.0.is_players(&song.0, bar.0);
             sprite.color = match (around_drill, yours) {
                 (true, _) => palette::DRILL_CONTEXT,
                 (false, true) => color,

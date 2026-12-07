@@ -1,4 +1,5 @@
-//! The song clock: play/pause, seeking, speed and play-mode controls.
+//! The song clock: play/pause, seeking, speed, and starting runs to play
+//! or listen to.
 
 use bevy::prelude::*;
 use tracing::{debug, info};
@@ -10,7 +11,7 @@ use super::{ActiveSong, Feedback, Judge, Phase};
 use crate::dynamics::Velocity;
 use crate::layout;
 use crate::music::MidiNote;
-use crate::performance::{PlayMode, Speed};
+use crate::performance::{PlayMode, Run, Speed, Wait};
 use crate::song::{CountIn, Seconds, Tempo};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,7 +26,10 @@ pub struct Transport {
     pub time: Seconds,
     pub state: PlayState,
     pub speed: Speed,
-    pub mode: PlayMode,
+    /// Playing or listening, this run.
+    pub run: Run,
+    /// The Wait toggle: whether runs you play wait for each note.
+    pub wait: Wait,
     /// Where the clock starts: long enough for the first notes to fall into
     /// view and for a full bar of count-in.
     pub start: Seconds,
@@ -48,16 +52,33 @@ const SEEK_STEP: Seconds = Seconds(5.0);
 const OUTRO: Seconds = Seconds(1.5);
 
 impl Transport {
-    pub fn new(mode: PlayMode, tempo: Tempo) -> Self {
+    pub fn new(run: Run, wait: Wait, tempo: Tempo) -> Self {
         let lead_in = layout::fall_lookahead().0.max(tempo.bar_length().0);
         let start = Seconds(-lead_in);
         Self {
             time: start,
             state: PlayState::Playing,
             speed: Speed::FULL,
-            mode,
+            run,
+            wait,
             start,
         }
+    }
+
+    /// How this run plays: Listen, or Play/Wait by the toggle.
+    pub fn mode(&self) -> PlayMode {
+        PlayMode::of(self.run, self.wait)
+    }
+
+    /// The mode Play would start in now.
+    pub fn play_mode(&self) -> PlayMode {
+        PlayMode::of(Run::Play, self.wait)
+    }
+
+    /// Whether `run` is the run under way (or paused part-way), so asking
+    /// for it again has nothing to do.
+    fn is_running(&self, run: Run) -> bool {
+        self.run == run && self.state != PlayState::Finished && self.time > self.start
     }
 }
 
@@ -78,7 +99,7 @@ pub fn controls(
     song: Res<ActiveSong>,
     mut judge: ResMut<Judge>,
     mut metronome: ResMut<Metronome>,
-    result: Option<Res<LastResult>>,
+    mut commands: Commands,
 ) {
     let song = &song.0;
     controls.read().for_each(|control| match *control {
@@ -123,21 +144,28 @@ pub fn controls(
             transport.speed = transport.speed.nudge(steps);
             info!(speed = transport.speed.get(), "changed speed");
         }
-        Control::CycleMode | Control::SetMode(_) => {
-            transport.mode = match *control {
-                Control::SetMode(mode) => mode,
-                _ => transport.mode.next(),
+        Control::Play | Control::Listen => {
+            let run = if *control == Control::Listen {
+                Run::Listen
+            } else {
+                Run::Play
             };
-            judge.0.seek(song, transport.time);
-            // Picking a mode once a listen-through is over starts it again
-            // in that mode ("Play it"). After a scored run it's a setting on
-            // the results card, for "Play again".
-            if transport.state == PlayState::Finished && result.is_none() {
-                judge.0.reset(song);
-                transport.time = transport.start;
-                transport.state = PlayState::Playing;
+            // Enter mid-song shouldn't throw away the run you're in.
+            if transport.is_running(run) {
+                return;
             }
-            info!(mode = transport.mode.label(), "changed play mode");
+            transport.run = run;
+            judge.0.reset(song);
+            transport.time = transport.start;
+            transport.state = PlayState::Playing;
+            commands.remove_resource::<LastResult>();
+            info!(mode = transport.mode().label(), "started a run");
+        }
+        Control::ToggleWait => {
+            transport.wait = transport.wait.toggled();
+            // A run you're playing switches over where it is.
+            judge.0.seek(song, transport.time);
+            info!(wait = ?transport.wait, mode = transport.mode().label(), "toggled wait");
         }
         Control::ToggleMetronome => {
             *metronome = match *metronome {
@@ -176,7 +204,7 @@ pub fn advance(
     let song = &song.0;
     let from = transport.time;
     let to = Seconds(from.0 + time.delta_secs() * transport.speed.get());
-    let advance = judge.0.advance(song, transport.mode, from, to);
+    let advance = judge.0.advance(song, transport.mode(), from, to);
     song.tempo.count_in(from, advance.time).for_each(|beat| {
         let accent = beat.remaining == song.tempo.beats_per_bar;
         tones.write(PlayTone {

@@ -98,37 +98,37 @@ pub(super) fn navigate(
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
-    controls.read().for_each(|control| match (*control, *screen) {
-        (Control::StartSong, Screen::Menu) => {
-            *screen = Screen::Song;
-            judge.0.reset(&song.0);
-            transport.time = transport.start;
-            transport.state = PlayState::Playing;
-            info!(title = %song.0.title, mode = transport.mode.label(), "started from the start screen");
-        }
-        (Control::OpenMenu | Control::Back, Screen::Song) => {
-            *screen = Screen::Menu;
-            judge.0.reset(&song.0);
-            transport.time = transport.start;
-            transport.state = PlayState::Paused;
-            commands.remove_resource::<LastResult>();
-            info!("back to the start screen");
-        }
-        (Control::OpenChordBook, Screen::Menu) => {
-            *screen = Screen::ChordBook;
-            info!("opened the chord book");
-        }
-        (Control::OpenPlayers, Screen::Menu) => {
-            *screen = Screen::Players;
-        }
-        (Control::Back | Control::OpenMenu, Screen::ChordBook | Screen::Players) => {
-            *screen = Screen::Menu;
-        }
-        (Control::Back, Screen::Menu) | (Control::Quit, _) => {
-            exit.write(AppExit::Success);
-        }
-        _ => {}
-    });
+    controls
+        .read()
+        .for_each(|control| match (*control, *screen) {
+            // The transport starts the run itself.
+            (Control::Play | Control::Listen, Screen::Menu) => {
+                *screen = Screen::Song;
+                info!(title = %song.0.title, ?control, "started from the start screen");
+            }
+            (Control::OpenMenu | Control::Back, Screen::Song) => {
+                *screen = Screen::Menu;
+                judge.0.reset(&song.0);
+                transport.time = transport.start;
+                transport.state = PlayState::Paused;
+                commands.remove_resource::<LastResult>();
+                info!("back to the start screen");
+            }
+            (Control::OpenChordBook, Screen::Menu) => {
+                *screen = Screen::ChordBook;
+                info!("opened the chord book");
+            }
+            (Control::OpenPlayers, Screen::Menu) => {
+                *screen = Screen::Players;
+            }
+            (Control::Back | Control::OpenMenu, Screen::ChordBook | Screen::Players) => {
+                *screen = Screen::Menu;
+            }
+            (Control::Back, Screen::Menu) | (Control::Quit, _) => {
+                exit.write(AppExit::Success);
+            }
+            _ => {}
+        });
 }
 
 /// Nothing plays behind the start screen, whatever else asks it to.
@@ -172,7 +172,7 @@ fn spawn_screen(mut commands: Commands) {
                 super::fonts::bold(54.0),
                 TextColor(palette::timing(Timing::Perfect)),
             ),
-            label_text("Pick a song, choose how to play it, and start.", 16.0),
+            label_text("Pick a song, then play it or listen to it.", 16.0),
             (
                 Node {
                     flex_direction: FlexDirection::Row,
@@ -211,7 +211,7 @@ fn spawn_screen(mut commands: Commands) {
                             ..default()
                         },
                         children![
-                            heading("Songs · best in this mode"),
+                            heading("Songs · your best"),
                             (
                                 SongRows,
                                 Node {
@@ -233,12 +233,13 @@ fn spawn_screen(mut commands: Commands) {
                     ..default()
                 },
                 children![
-                    button(Control::StartSong, "Start", 26.0),
+                    button(Control::Play, "Play", 26.0),
+                    button(Control::Listen, "Listen", 26.0),
                     button(Control::Quit, "Quit", 18.0),
                 ],
             ),
             label_text(
-                "Play a button's chord to press it  ·  in a song, hold C C# D to pause  ·  Enter starts  ·  Esc quits",
+                "Play a button's chord to press it  ·  in a song, hold C C# D to pause  ·  Enter plays  ·  Esc quits",
                 12.0,
             ),
             (
@@ -366,7 +367,8 @@ fn refresh(
         let title = titles.0.get(best.0).cloned().unwrap_or_default();
         let record = bests.records.best(&RecordKey {
             title,
-            mode: transport.mode,
+            // Bests for what Play would start.
+            mode: transport.play_mode(),
             hands: judge.0.hands(),
         });
         let score = record.map_or_else(

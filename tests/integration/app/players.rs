@@ -19,6 +19,7 @@ const SONGS: [BuiltinSong; 3] = [
 fn start(saves: Saves, settings: Settings) -> Harness {
     Harness::build(Options {
         song: SONGS[0].load().unwrap(),
+        run: Run::Play,
         midi_input: MidiInput::Disabled,
         backend: Backend::Headless,
         logging: Logging::Disabled,
@@ -37,7 +38,7 @@ fn changed_settings_are_saved_for_the_player() {
     let saves = Saves::at(dir.path());
     let mut h = start(saves.clone(), Settings::default());
     h.frames(2);
-    h.click(Control::SetMode(PlayMode::Wait));
+    h.click(Control::ToggleWait);
     h.click(Control::SetHands(Hands::Left));
     h.click(Control::ToggleMetronome);
     h.click(Control::ToggleMidiEcho);
@@ -45,7 +46,7 @@ fn changed_settings_are_saved_for_the_player() {
     h.tap(KeyCode::F1);
     h.frames(2);
     let saved = saves.load_settings(&saves.current());
-    assert_eq!(saved.mode, PlayMode::Wait);
+    assert_eq!(saved.wait, Wait::On);
     assert_eq!(saved.hands, Hands::Left);
     assert!(saved.metronome && saved.midi_muted);
     assert_eq!(saved.labels, BarLabels::Fingers);
@@ -60,7 +61,7 @@ fn changed_settings_are_saved_for_the_player() {
 #[test]
 fn saved_settings_take_effect_at_startup() {
     let settings = Settings {
-        mode: PlayMode::Listen,
+        wait: Wait::On,
         hands: Hands::Right,
         speed: Speed::new(0.8),
         sight_reading: true,
@@ -71,7 +72,7 @@ fn saved_settings_take_effect_at_startup() {
         chord_book: [(0, Inversion::Root)].into_iter().collect(),
     };
     let mut h = start(Saves::memory(), settings);
-    assert_eq!(h.transport().mode, PlayMode::Listen);
+    assert_eq!(h.transport().wait, Wait::On);
     assert_eq!(h.world().resource::<Judge>().0.hands(), Hands::Right);
     assert_eq!(h.transport().speed, Speed::new(0.8));
     assert_eq!(*h.world().resource::<View>(), View::SightReading);
@@ -129,7 +130,7 @@ fn a_new_player_is_typed_in_and_starts_fresh() {
     let dir = tempfile::tempdir().unwrap();
     let saves = Saves::at(dir.path());
     let mut h = start(saves.clone(), Settings::default());
-    h.click(Control::SetMode(PlayMode::Wait));
+    h.click(Control::ToggleWait);
     h.frames(2);
 
     h.click(Control::OpenPlayers);
@@ -151,11 +152,7 @@ fn a_new_player_is_typed_in_and_starts_fresh() {
     assert_eq!(playing_as(&mut h), "Alex");
     assert_eq!(screen(&mut h), Screen::Menu, "back to the start screen");
     assert_eq!(saves.current().as_str(), "Alex", "remembered");
-    assert_eq!(
-        h.transport().mode,
-        PlayMode::Play,
-        "Alex starts with defaults"
-    );
+    assert_eq!(h.transport().wait, Wait::Off, "Alex starts with defaults");
     assert!(h.ui_texts().iter().any(|t| t == "Playing as Alex"));
 }
 
@@ -167,7 +164,7 @@ fn switching_back_restores_that_players_settings_and_bests() {
     saves.save_settings(
         &one,
         &Settings {
-            mode: PlayMode::Wait,
+            wait: Wait::On,
             metronome: true,
             ..Settings::default()
         },
@@ -192,7 +189,7 @@ fn switching_back_restores_that_players_settings_and_bests() {
     h.click(Control::SelectPlayer(index));
     h.frames(2);
     assert_eq!(playing_as(&mut h), "Player 1");
-    assert_eq!(h.transport().mode, PlayMode::Wait);
+    assert_eq!(h.transport().mode(), PlayMode::Wait);
     assert_eq!(
         *h.world().resource::<keybard::app::transport::Metronome>(),
         keybard::app::transport::Metronome::On

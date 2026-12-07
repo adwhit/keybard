@@ -14,8 +14,9 @@ const SONGS: [BuiltinSong; 3] = [
 pub(super) fn on_start_screen() -> Harness {
     Harness::build(Options {
         song: SONGS[0].load().unwrap(),
+        run: Run::Listen,
         settings: Settings {
-            mode: PlayMode::Listen,
+            wait: Wait::Off,
             ..Settings::default()
         },
         midi_input: MidiInput::Disabled,
@@ -49,11 +50,12 @@ fn opens_on_the_start_screen_with_the_song_waiting() {
     h.frames(30);
     assert_eq!(h.time(), before, "nothing plays behind the start screen");
     assert_eq!(h.transport().state, PlayState::Paused);
-    // Every song, mode and hand choice is a button.
+    // Every song and hand choice is a button; so are Play, Listen and the
+    // Wait toggle, with no separate mode setting.
     (0..SONGS.len()).for_each(|i| assert!(h.has_button(Control::SelectSong(i))));
-    PlayMode::ALL
+    [Control::Play, Control::Listen, Control::ToggleWait]
         .into_iter()
-        .for_each(|m| assert!(h.has_button(Control::SetMode(m))));
+        .for_each(|c| assert!(h.has_button(c), "{c:?}"));
     Hands::ALL
         .into_iter()
         .for_each(|hands| assert!(h.has_button(Control::SetHands(hands))));
@@ -61,7 +63,7 @@ fn opens_on_the_start_screen_with_the_song_waiting() {
 }
 
 #[test]
-fn clicking_picks_song_mode_and_hands_then_starts() {
+fn clicking_picks_song_wait_and_hands_then_plays() {
     let mut h = on_start_screen();
     h.click(Control::SelectSong(2));
     assert!(
@@ -71,17 +73,18 @@ fn clicking_picks_song_mode_and_hands_then_starts() {
             .title
             .starts_with("Fur Elise")
     );
-    h.click(Control::SetMode(PlayMode::Wait));
-    assert_eq!(h.transport().mode, PlayMode::Wait);
+    h.click(Control::ToggleWait);
+    assert_eq!(h.transport().wait, Wait::On);
     h.click(Control::SetHands(Hands::Right));
     assert_eq!(h.world().resource::<Judge>().0.hands(), Hands::Right);
     h.frames(10);
     assert_eq!(h.transport().state, PlayState::Paused, "still choosing");
 
-    h.click(Control::StartSong);
+    h.click(Control::Play);
     assert_eq!(screen(&mut h), Screen::Song);
     assert!(!start_screen_shown(&mut h));
     assert_eq!(h.transport().state, PlayState::Playing);
+    assert_eq!(h.transport().mode(), PlayMode::Wait, "Play honours Wait");
     let started = h.time();
     h.frames(10);
     assert!(h.time() > started);
@@ -126,8 +129,9 @@ fn option_buttons_show_which_settings_are_on() {
         colour(&mut h, Control::ToggleMetronome),
         "on and off look different"
     );
+    h.click(Control::ToggleWait);
     assert_eq!(
-        colour(&mut h, Control::SetMode(PlayMode::Listen)),
+        colour(&mut h, Control::ToggleWait),
         colour(&mut h, Control::ToggleSightReading),
         "both selected"
     );
@@ -136,21 +140,22 @@ fn option_buttons_show_which_settings_are_on() {
 #[test]
 fn the_results_card_has_buttons_for_what_next() {
     let mut h = on_start_screen();
-    h.click(Control::SetMode(PlayMode::Play));
-    h.click(Control::StartSong);
+    h.click(Control::Play);
     // Play nothing: every note is missed, so there are weak bars to drill.
     while h.transport().state != PlayState::Finished {
         h.app.update();
     }
     h.frames(2);
-    assert!(h.has_button(Control::TogglePlay));
+    assert!(h.has_button(Control::Play));
+    assert!(h.has_button(Control::Listen));
     assert!(h.has_button(Control::ToggleLoop));
     assert!(h.has_button(Control::OpenMenu));
     // Too easy to hit by mistake; PgDn and the pause panel still move on.
     assert!(!h.has_button(Control::NextSong));
 
-    h.click(Control::TogglePlay);
+    h.click(Control::Play);
     assert_eq!(h.transport().state, PlayState::Playing, "playing again");
+    assert_eq!(h.transport().mode(), PlayMode::Play);
     assert!(h.time().0 - h.transport().start.0 < 0.05, "from the top");
     while h.transport().state != PlayState::Finished {
         h.app.update();
@@ -170,7 +175,7 @@ fn every_command_has_a_stable_id_for_the_menu_bar() {
         Control::SeekForward,
         Control::Slower,
         Control::Faster,
-        Control::CycleMode,
+        Control::ToggleWait,
         Control::CycleHands,
         Control::ToggleLoop,
         Control::ToggleMetronome,
@@ -179,12 +184,12 @@ fn every_command_has_a_stable_id_for_the_menu_bar() {
         Control::CycleLabels,
         Control::PreviousSong,
         Control::NextSong,
-        Control::StartSong,
+        Control::Play,
         Control::OpenMenu,
         Control::Back,
         Control::Quit,
         Control::SelectSong(3),
-        Control::SetMode(PlayMode::Wait),
+        Control::Listen,
         Control::SetHands(Hands::Left),
         Control::ToggleMidiEcho,
     ];
@@ -225,7 +230,7 @@ fn every_visible_button_has_its_own_chord_shown_on_it() {
     chords
         .iter()
         .for_each(|c| assert!(texts.contains(c), "{c} badge"));
-    assert_eq!(Control::StartSong.chord().unwrap().label(), "C");
+    assert_eq!(Control::Play.chord().unwrap().label(), "C");
 }
 
 #[test]
@@ -254,8 +259,7 @@ fn playing_a_chord_presses_its_button() {
 #[test]
 fn chords_do_nothing_while_the_music_plays() {
     let mut h = on_start_screen();
-    h.click(Control::SetMode(PlayMode::Play));
-    h.click(Control::StartSong);
+    h.click(Control::Play);
     h.frames(10);
     // A C chord mid-song is just notes, not "Play again" or "Start".
     play_chord(&mut h, &[60, 64, 67]);
@@ -299,8 +303,8 @@ fn the_start_screen_can_mute_the_midi_keyboard() {
 fn listening_to_the_end_offers_what_next() {
     use keybard::app::results::EndCard;
     let mut h = on_start_screen();
-    h.click(Control::SetMode(PlayMode::Listen));
-    h.click(Control::StartSong);
+    h.click(Control::Listen);
+    assert_eq!(h.transport().mode(), PlayMode::Listen);
     while h.transport().state != PlayState::Finished {
         h.app.update();
     }
@@ -310,22 +314,64 @@ fn listening_to_the_end_offers_what_next() {
         1,
         "the song ends on a card, not a stall"
     );
-    [
-        Control::TogglePlay,
-        Control::SetMode(PlayMode::Play),
-        Control::OpenMenu,
-    ]
-    .into_iter()
-    .for_each(|c| assert!(h.has_button(c), "{c:?}"));
+    [Control::Play, Control::Listen, Control::OpenMenu]
+        .into_iter()
+        .for_each(|c| assert!(h.has_button(c), "{c:?}"));
     assert!(!h.has_button(Control::NextSong));
 
     // "Play it" starts the same song over, now for you to play.
-    h.click(Control::SetMode(PlayMode::Play));
-    assert_eq!(h.transport().mode, PlayMode::Play);
+    h.click(Control::Play);
+    assert_eq!(h.transport().mode(), PlayMode::Play);
     assert_eq!(h.transport().state, PlayState::Playing);
     assert!(h.time().0 - h.transport().start.0 < 0.05, "from the top");
     h.frames(2);
     assert_eq!(h.count::<EndCard>(), 0);
+}
+
+#[test]
+fn listen_on_the_start_screen_starts_listening_at_once() {
+    let mut h = on_start_screen();
+    h.click(Control::ToggleWait);
+    h.click(Control::Listen);
+    assert_eq!(screen(&mut h), Screen::Song);
+    assert_eq!(h.transport().state, PlayState::Playing);
+    assert_eq!(h.transport().mode(), PlayMode::Listen, "Wait doesn't apply");
+    let started = h.time();
+    h.frames(10);
+    assert!(h.time() > started, "the song plays itself");
+}
+
+#[test]
+fn the_wait_toggle_switches_a_run_you_are_playing_but_not_a_listen() {
+    let mut h = on_start_screen();
+    h.click(Control::Listen);
+    h.frames(10);
+    h.tap(KeyCode::Tab);
+    assert_eq!(h.transport().wait, Wait::On);
+    assert_eq!(h.transport().mode(), PlayMode::Listen, "still listening");
+
+    // Listening, Play switches over to playing it yourself.
+    h.tap(KeyCode::Enter);
+    assert_eq!(h.transport().mode(), PlayMode::Wait);
+    assert!(h.time().0 - h.transport().start.0 < 0.05, "from the top");
+    h.frames(10);
+
+    // Mid-run, Wait switches where you are.
+    let at = h.time();
+    h.tap(KeyCode::Tab);
+    assert_eq!(h.transport().mode(), PlayMode::Play);
+    assert!(h.time() >= at, "not restarted");
+}
+
+#[test]
+fn enter_mid_song_does_not_restart_the_run() {
+    let mut h = on_start_screen();
+    h.click(Control::Play);
+    h.frames(60);
+    let at = h.time();
+    h.tap(KeyCode::Enter);
+    assert!(h.time() >= at, "kept going");
+    assert_eq!(h.transport().state, PlayState::Playing);
 }
 
 #[test]
@@ -396,7 +442,7 @@ fn badge_lit(h: &mut Harness, control: Control) -> bool {
 fn holding_a_root_lights_the_badges_of_chords_on_it() {
     let mut h = on_start_screen();
     h.frames(2);
-    let start = Control::StartSong; // C
+    let start = Control::Play; // C
     let first_song = Control::SelectSong(0); // Cm
     let chord_book = Control::OpenChordBook; // G
     [start, first_song, chord_book]

@@ -39,7 +39,7 @@ fn play(
     judge: Res<Judge>,
     mut out: MessageWriter<NoteInput>,
 ) {
-    if !transport.mode.is_scored() || transport.state != PlayState::Playing {
+    if !transport.mode().is_scored() || transport.state != PlayState::Playing {
         return;
     }
     if song.is_changed() {
@@ -76,7 +76,7 @@ fn play(
         .filter(|(id, n)| {
             let due = n.start + jitter(*id);
             // In Wait mode the clock parks at the note, so don't wait for lateness.
-            let ready = now >= due || (transport.mode == PlayMode::Wait && now >= n.start);
+            let ready = now >= due || (transport.mode() == PlayMode::Wait && now >= n.start);
             ready && !fingers.done.contains(id) && n.end() > now && judge.0.is_players(&song.0, *id)
         })
         .map(|(id, _)| id)

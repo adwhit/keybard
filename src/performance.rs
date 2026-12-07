@@ -37,11 +37,22 @@ impl PlayMode {
     /// In the order offered: playing first.
     pub const ALL: [Self; 3] = [Self::Play, Self::Listen, Self::Wait];
 
-    pub fn next(self) -> Self {
+    /// The mode a `run` is played in, given the Wait toggle.
+    pub fn of(run: Run, wait: Wait) -> Self {
+        match (run, wait) {
+            (Run::Listen, _) => Self::Listen,
+            (Run::Play, Wait::Off) => Self::Play,
+            (Run::Play, Wait::On) => Self::Wait,
+        }
+    }
+
+    /// The kind of run this is, and the Wait toggle that gives it. A listen
+    /// says nothing about the toggle, so it comes back off.
+    pub fn split(self) -> (Run, Wait) {
         match self {
-            Self::Play => Self::Listen,
-            Self::Listen => Self::Wait,
-            Self::Wait => Self::Play,
+            Self::Listen => (Run::Listen, Wait::Off),
+            Self::Play => (Run::Play, Wait::Off),
+            Self::Wait => (Run::Play, Wait::On),
         }
     }
 
@@ -56,6 +67,32 @@ impl PlayMode {
     /// Whether the player's presses are judged and scored.
     pub fn is_scored(self) -> bool {
         self != Self::Listen
+    }
+}
+
+/// What a run of the song is: you playing it, or it playing itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Run {
+    #[default]
+    Play,
+    Listen,
+}
+
+/// Whether your runs wait at each note until you play it, instead of
+/// keeping time. A setting, kept between runs; listening ignores it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Wait {
+    #[default]
+    Off,
+    On,
+}
+
+impl Wait {
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Off => Self::On,
+            Self::On => Self::Off,
+        }
     }
 }
 

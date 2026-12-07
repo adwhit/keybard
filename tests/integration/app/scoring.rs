@@ -578,8 +578,9 @@ fn todays_challenge_is_listed_and_completing_it_is_announced() {
     let pick = for_day(today, songs.len()).song;
     let mut h = Harness::build(Options {
         song: songs[pick].load().unwrap(),
+        run: Run::Play,
         settings: Settings {
-            mode: PlayMode::Play,
+            wait: Wait::Off,
             ..Settings::default()
         },
         midi_input: MidiInput::Disabled,

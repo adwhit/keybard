@@ -179,7 +179,7 @@ fn switch(
     let hands = judge.0.hands();
     judge.0 = Performance::new(&next);
     judge.0.set_hands(hands);
-    let fresh = Transport::new(transport.mode, next.tempo);
+    let fresh = Transport::new(transport.run, transport.wait, next.tempo);
     *transport = Transport {
         speed: transport.speed,
         ..fresh

@@ -35,18 +35,19 @@ just listen twinkle                # render the song to target/twinkle.wav
 ```
 
 `just run` opens on the start screen: click a song, set it up in the
-settings panel beside the song list, then **Start** (or press Enter). Escape during a song comes back to it, and Escape
+settings panel beside the song list, then **Play** (or press Enter) to play it
+yourself, or **Listen** to hear it play itself first. Escape during a song comes back to it, and Escape
 there quits. Giving a song, MIDI file, `--mode`, `--loop` or `--autopilot` on
 the command line goes straight into the song (`--start-screen` opens the start
 screen anyway). Everything can be driven with the mouse: the results card has
-**Play again**, **Drill weakest bars**, **Start screen** and **Settings**
+**Play again**, **Listen**, **Drill weakest bars**, **Start screen** and **Settings**
 buttons (no Next song there, as it was too easy to hit by mistake: use PgDn or
 the pause panel), and on macOS the menu bar has keybard, Song, Play, Mode, View and
 Window menus covering every keyboard shortcut.
 
 Buttons can also be pressed by playing a chord, so you never need to leave
-the piano: each one shows its chord in a small gold badge (Start and Play
-again are C, Drill F, Start screen Am, Next song on the pause panel G; songs, modes, hands and
+the piano: each one shows its chord in a small gold badge (Play and Play
+again are C, Listen D, Drill F, Start screen Am, Next song on the pause panel G; songs, hands and
 options have their own). Any octave or inversion works, from a MIDI keyboard
 or the computer keys; release everything before the next chord. While you
 hold keys, the badges of the chords you're heading for turn light blue: hold
@@ -64,8 +65,9 @@ card. It has:
 
 - **Speed:** **Slower** (Fsus4) and **Faster** (Gsus4), with the current
   speed between them.
-- **Mode:** **Play** (A), **Listen** (D) and **Wait** (E), with a line saying
-  what the chosen mode does.
+- **Playing:** **Wait for me** (E), a toggle: when on, the music waits at
+  each note until you play it; when off, you keep up in time. It applies to
+  runs you play, not to listening.
 - **Hands:** **Both hands** (Dm), **Right hand** (Em) and **Left hand** (Bm).
 - **View:** **Sight-reading** (A♯) and **Bar labels** (G♯).
 - **Sound:** **Metronome** (D♯) and **Mute MIDI keyboard** (F♯).
@@ -78,7 +80,7 @@ cluster, and its notes are never counted as wrong notes, so pausing costs no
 score or combo. While paused (by the cluster or Space) a panel over the song
 offers **Resume** (C), **Restart** (Cm), **Loop 4 bars** (F), **Next song**
 (G) and **Start screen** (Am), above the settings panel, each pressed by its
-chord. Speed, mode and hands can all be changed without leaving the song or
+chord. Speed, Wait and hands can all be changed without leaving the song or
 touching the computer.
 
 The **Chord book** (start screen, chord G, or F8) has a page for each of the
@@ -112,15 +114,15 @@ or the keybard menu) lists everyone to pick from, and **New player** lets you
 type a name (Enter adds it, Esc cancels; while typing, the computer keys type
 rather than play). keybard remembers who played last.
 
-Settings save themselves as you change them: mode, hands, sight-reading,
+Settings save themselves as you change them: Wait, hands, sight-reading,
 metronome, bar labels, MIDI mute, the last song and chord-book progress. Give
-`--mode`, `--hands`, `--song`, `--sight-reading` or `--mute-midi` to override
-them for a run; `--player NAME` plays as someone else (created if new) and
+`--mode` (play, listen, or wait: play with Wait on), `--hands`, `--song`,
+`--sight-reading` or `--mute-midi` to override them for a run; `--player NAME` plays as someone else (created if new) and
 `--data-dir DIR` keeps everything somewhere else. Headless and snapshot runs
 keep nothing unless given `--data-dir`.
 
-A finished song in Listen mode ends on a card: **Play it** (start it over in
-Play mode), **Listen again** or **Start screen**.
+A finished listen ends on a card: **Play it** (start it over for you to
+play), **Listen again** or **Start screen**.
 
 Laptop playback requests a small audio buffer for more responsive keypresses
 and falls back to standard playback if the output device rejects it. Playback
@@ -146,13 +148,20 @@ screen marks today's challenge "(done!)".
 
 PgUp/PgDn (or the Song menu) switch songs at any time, cycling through every
 built-in plus the MIDI file you opened. The start screen lists each one with
-your best grade and points for the chosen mode and hands.
+your best grade and points for the hands chosen, playing with Wait on or off
+as it's set.
 
-### Modes (Tab cycles)
+### Play, Listen and Wait
 
-- **Play** (default): the clock keeps running. Notes you miss by more than 0.2s count as missed.
-- **Listen**: the song plays itself.
-- **Wait**: the clock stops at each note until you play it (all notes of a chord).
+There are two ways to run a song, each a button that starts it straight
+away, plus one toggle:
+
+- **Play** (Enter): you play it, scored. The clock keeps running; notes you
+  miss by more than 0.2s count as missed.
+- **Listen**: the song plays itself, unscored.
+- **Wait for me** (Tab): a setting for Play. When on, the clock stops at each
+  note until you play it (all notes of a chord). Toggling it mid-run switches
+  over where you are; bests are kept separately for each.
 
 ### Sound
 
@@ -270,7 +279,7 @@ Coaching lines underneath give accuracy for each hand, your timing tendency
 **Settings** (B major) opens the settings panel below the results (the
 coaching and unlock lines fold away to make room), so you can change them
 before **Play again**.
-Picking a mode there waits for Play again rather than restarting at once.
+Changing the Wait toggle there waits for Play again rather than restarting at once.
 Bests are saved per player (see Players below).
 Headless and snapshot runs never touch your bests.
 
@@ -308,7 +317,8 @@ that records every judgement as a coloured tick.
 | Space | play / pause (replay when finished); C C♯ D held together on the piano does the same |
 | Left / Right | seek ±5s |
 | Up / Down or [ / ] | speed ±5% (25%-200%) |
-| Tab | cycle mode |
+| Enter | Play (start screen, results card, or switching from a listen) |
+| Tab | Wait for me on / off |
 | F1 | bar labels: fingers + names / fingers / names / off |
 | F2 | practise both hands / right / left |
 | F3 | loop the current 4 bars / stop looping |

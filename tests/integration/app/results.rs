@@ -120,7 +120,7 @@ fn the_settings_open_from_the_piano_and_every_button_has_its_own_chord() {
 fn changes_wait_for_play_again() {
     let mut h = finished();
     h.click(Control::ToggleSettings);
-    h.click(Control::SetMode(PlayMode::Wait));
+    h.click(Control::ToggleWait);
     h.click(Control::SetHands(Hands::Left));
     h.click(Control::Slower);
     h.frames(2);
@@ -132,9 +132,9 @@ fn changes_wait_for_play_again() {
         h.ui_texts()
     );
 
-    h.click(Control::TogglePlay);
+    h.click(Control::Play);
     assert_eq!(h.transport().state, PlayState::Playing);
-    assert_eq!(h.transport().mode, PlayMode::Wait);
+    assert_eq!(h.transport().mode(), PlayMode::Wait);
     assert_eq!(h.world().resource::<Judge>().0.hands(), Hands::Left);
     assert_eq!(h.transport().speed, Speed::new(0.95));
 }
@@ -143,7 +143,7 @@ fn changes_wait_for_play_again() {
 fn the_next_results_start_with_settings_put_away() {
     let mut h = finished();
     h.click(Control::ToggleSettings);
-    h.click(Control::TogglePlay);
+    h.click(Control::Play);
     h.run_until(4.4);
     h.frames(30);
     assert_eq!(h.count::<ResultsCard>(), 1);

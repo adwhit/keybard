@@ -11,7 +11,7 @@ use super::transport::{PlayState, Transport};
 use super::widgets::button;
 use super::{ActiveSong, Judge, Phase, palette};
 use crate::achievements::{Achievement, Achievements, RunSummary};
-use crate::performance::{Insights, PlayMode, Score, Timing};
+use crate::performance::{Insights, Score, Timing};
 use crate::practice::weakest_section;
 use crate::records::{RecordKey, Records, Submission};
 
@@ -197,11 +197,11 @@ fn record_finish(
     mut was_finished: Local<bool>,
 ) {
     let finished = transport.state == PlayState::Finished;
-    if finished && !*was_finished && transport.mode.is_scored() {
+    if finished && !*was_finished && transport.mode().is_scored() {
         let score = judge.0.score().clone();
         let key = RecordKey {
             title: song.0.title.clone(),
-            mode: transport.mode,
+            mode: transport.mode(),
             hands: judge.0.hands(),
         };
         let submission = bests.records.submit(key, &score);
@@ -213,7 +213,7 @@ fn record_finish(
         }
         let run = RunSummary {
             score: score.clone(),
-            mode: transport.mode,
+            mode: transport.mode(),
             hands: judge.0.hands(),
             speed: transport.speed.get(),
             streak: practice.streak(),
@@ -233,7 +233,7 @@ fn record_finish(
         let met = !playlist.entries().is_empty()
             && for_day(practice.today, playlist.entries().len()).is_met_by(
                 playlist.current(),
-                transport.mode,
+                transport.mode(),
                 run.score.grade(),
             );
         let today = practice.today;
@@ -426,8 +426,8 @@ fn show_end_card(
                         ..default()
                     })
                     .with_children(|row| {
-                        row.spawn(button(Control::SetMode(PlayMode::Play), "Play it", 16.0));
-                        row.spawn(button(Control::TogglePlay, "Listen again", 16.0));
+                        row.spawn(button(Control::Play, "Play it", 16.0));
+                        row.spawn(button(Control::Listen, "Listen again", 16.0));
                         row.spawn(button(Control::OpenMenu, "Start screen", 16.0));
                     });
                 });
@@ -647,7 +647,8 @@ fn spawn_results(
         ..default()
     })
     .with_children(|row| {
-        row.spawn(button(Control::TogglePlay, "Play again", 16.0));
+        row.spawn(button(Control::Play, "Play again", 16.0));
+        row.spawn(button(Control::Listen, "Listen", 16.0));
         if result.weakest.is_some() {
             row.spawn(button(Control::ToggleLoop, "Drill weakest bars", 16.0));
         }

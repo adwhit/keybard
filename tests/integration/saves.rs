@@ -1,11 +1,11 @@
 use keybard::chord_keys::Inversion;
-use keybard::performance::{Hands, PlayMode, Speed};
+use keybard::performance::{Hands, Speed, Wait};
 use keybard::saves::{BarLabels, PlayerName, SaveFile, Saves, Settings};
 
 #[test]
 fn settings_round_trip_through_their_file_format() {
     let settings = Settings {
-        mode: PlayMode::Wait,
+        wait: Wait::On,
         hands: Hands::Left,
         speed: Speed::new(0.85),
         sight_reading: true,
@@ -23,11 +23,11 @@ fn settings_round_trip_through_their_file_format() {
 #[test]
 fn missing_or_garbled_settings_fall_back_to_defaults() {
     let defaults = Settings::default();
-    assert_eq!(defaults.mode, PlayMode::Play);
+    assert_eq!(defaults.wait, Wait::Off);
     assert_eq!(defaults.labels, BarLabels::Both);
     assert_eq!(Settings::parse(""), defaults);
-    let partial = Settings::parse("mode=Listen\nhands=sideways\nnonsense\nmetronome=true\n");
-    assert_eq!(partial.mode, PlayMode::Listen);
+    let partial = Settings::parse("wait=true\nhands=sideways\nnonsense\nmetronome=true\n");
+    assert_eq!(partial.wait, Wait::On);
     assert_eq!(partial.hands, Hands::Both, "unknown value ignored");
     assert_eq!(
         Settings::parse("speed=fast").speed,
@@ -71,11 +71,11 @@ fn settings_are_saved_per_player() {
     let one = saves.current();
     let two = saves.create(&PlayerName::new("Two").unwrap()).unwrap();
     let wait = Settings {
-        mode: PlayMode::Wait,
+        wait: Wait::On,
         ..Settings::default()
     };
     saves.save_settings(&one, &wait);
-    assert_eq!(saves.load_settings(&one).mode, PlayMode::Wait);
+    assert_eq!(saves.load_settings(&one).wait, Wait::On);
     assert_eq!(saves.load_settings(&two), Settings::default());
 }
 

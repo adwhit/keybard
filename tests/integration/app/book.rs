@@ -13,8 +13,9 @@ pub(super) fn open_book() -> Harness {
 pub(super) fn open_book_with(settings: Settings) -> Harness {
     let mut h = Harness::build(Options {
         song: song(),
+        run: Run::Play,
         settings: Settings {
-            mode: PlayMode::Play,
+            wait: Wait::Off,
             ..settings
         },
         midi_input: MidiInput::Disabled,

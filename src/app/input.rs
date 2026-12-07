@@ -250,7 +250,7 @@ fn judge_presses(
                     velocity: input.velocity,
                 });
             }
-            let judging = transport.mode.is_scored() && transport.state == PlayState::Playing;
+            let judging = transport.mode().is_scored() && transport.state == PlayState::Playing;
             if judging {
                 let outcome = judge
                     .0

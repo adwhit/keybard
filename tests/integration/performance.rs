@@ -1,6 +1,7 @@
 use keybard::music::MidiNote;
 use keybard::performance::{
-    Grade, HIT_WINDOW, Hands, NoteStatus, Performance, PlayMode, PressOutcome, Score, Speed, Timing,
+    Grade, HIT_WINDOW, Hands, NoteStatus, Performance, PlayMode, PressOutcome, Run, Score, Speed,
+    Timing, Wait,
 };
 use keybard::song::{Hand, NoteId, Seconds, Song, Tempo, parse_voice};
 
@@ -236,10 +237,17 @@ fn seeking_skips_unplayed_notes_and_rearms_later_ones() {
 }
 
 #[test]
-fn modes_cycle() {
-    assert_eq!(PlayMode::Listen.next(), PlayMode::Wait);
-    assert_eq!(PlayMode::Wait.next(), PlayMode::Play);
-    assert_eq!(PlayMode::Play.next(), PlayMode::Listen);
+fn a_run_and_the_wait_toggle_make_the_mode() {
+    assert_eq!(PlayMode::of(Run::Play, Wait::Off), PlayMode::Play);
+    assert_eq!(PlayMode::of(Run::Play, Wait::On), PlayMode::Wait);
+    // Listening plays itself, whatever the toggle says.
+    assert_eq!(PlayMode::of(Run::Listen, Wait::On), PlayMode::Listen);
+    assert_eq!(PlayMode::of(Run::Listen, Wait::Off), PlayMode::Listen);
+    PlayMode::ALL
+        .into_iter()
+        .for_each(|m| assert_eq!(PlayMode::of(m.split().0, m.split().1), m));
+    assert_eq!(Wait::Off.toggled(), Wait::On);
+    assert_eq!(Wait::On.toggled(), Wait::Off);
 }
 
 /// Right hand C4 E4 at 0s and 1s; left hand C3 at 0s and G2 at 1s.
@@ -624,10 +632,6 @@ fn play_comes_first_and_is_the_default() {
         PlayMode::ALL,
         [PlayMode::Play, PlayMode::Listen, PlayMode::Wait]
     );
-    // Tab cycles in the same order.
-    assert_eq!(PlayMode::Play.next(), PlayMode::Listen);
-    assert_eq!(PlayMode::Listen.next(), PlayMode::Wait);
-    assert_eq!(PlayMode::Wait.next(), PlayMode::Play);
 }
 
 #[test]

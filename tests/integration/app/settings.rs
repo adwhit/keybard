@@ -6,12 +6,10 @@ use keybard::app::controls::ControlButton;
 use keybard::app::settings_panel::SettingsPanel;
 
 /// Every button in the settings panel.
-pub(super) const SETTINGS: [Control; 12] = [
+pub(super) const SETTINGS: [Control; 10] = [
     Control::Slower,
     Control::Faster,
-    Control::SetMode(PlayMode::Play),
-    Control::SetMode(PlayMode::Listen),
-    Control::SetMode(PlayMode::Wait),
+    Control::ToggleWait,
     Control::SetHands(Hands::Both),
     Control::SetHands(Hands::Right),
     Control::SetHands(Hands::Left),
@@ -88,18 +86,21 @@ fn the_results_card_shows_the_same_settings_panel() {
 }
 
 #[test]
-fn the_panel_explains_the_chosen_mode() {
+fn the_panel_explains_the_wait_toggle() {
     let mut h = super::menu::on_start_screen();
-    h.click(Control::SetMode(PlayMode::Wait));
     h.frames(2);
     assert!(
         h.ui_texts()
             .iter()
-            .any(|t| t.starts_with("Wait: the music waits")),
+            .any(|t| t.starts_with("Keep up in time"))
+    );
+    h.click(Control::ToggleWait);
+    h.frames(2);
+    assert!(
+        h.ui_texts()
+            .iter()
+            .any(|t| t.starts_with("The music waits")),
         "{:?}",
         h.ui_texts()
     );
-    h.click(Control::SetMode(PlayMode::Listen));
-    h.frames(2);
-    assert!(h.ui_texts().iter().any(|t| t.starts_with("Listen:")));
 }
