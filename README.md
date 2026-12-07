@@ -299,7 +299,7 @@ every bar colour.
 ### Sight-reading
 
 F6 (or `--sight-reading`) hides the falling bars and every keyboard cue (hand
-colours, approach hints, finger digits on keys), so you play from the staff
+colours and finger digits on keys), so you play from the staff
 alone. Your own presses, hits and misses still show.
 
 ### Practising one hand
@@ -333,9 +333,9 @@ Changing the Wait toggle there waits for Play again rather than restarting at on
 Bests are saved per player (see Players below).
 Headless and snapshot runs never touch your bests.
 
-Reading ahead: your bars brighten over their last half-second of fall, and a
-key takes on a pale tint of your hand's colour just before one of your notes
-reaches it, so your eyes can move to the keyboard early.
+Reading ahead: your bars brighten over their last half-second of fall, and
+the finger number appears on a key just before one of your notes reaches it.
+The key itself stays plain until the note is due.
 
 Achievements: thirteen goals unlock as you play. They include a first clear, a
 full combo, an S grade, 50 and 100 combos, 99% accuracy, a both-hands full

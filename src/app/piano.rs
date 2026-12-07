@@ -117,21 +117,21 @@ pub enum KeyLight {
     Correct(Hand),
     /// The player is holding it but nothing is playing there.
     Stray,
-    /// One of the player's notes arrives here within [`APPROACH`].
-    Upcoming(Hand),
+    /// Shown as a guide outside the song, e.g. a chord-book page.
+    Guide,
 }
 
-/// How far ahead keys start hinting at their next note.
+/// How far ahead a key shows the finger for its next note. The key itself
+/// stays plain until the note is due: the falling bar shows what's coming.
 pub const APPROACH: Seconds = Seconds(0.35);
 
 impl KeyLight {
-    fn of(held: bool, sounding: Option<Hand>, upcoming: Option<Hand>) -> Self {
-        match (held, sounding, upcoming) {
-            (true, Some(hand), _) => Self::Correct(hand),
-            (true, None, _) => Self::Stray,
-            (false, Some(hand), _) => Self::Cue(hand),
-            (false, None, Some(hand)) => Self::Upcoming(hand),
-            (false, None, None) => Self::Idle,
+    fn of(held: bool, sounding: Option<Hand>) -> Self {
+        match (held, sounding) {
+            (true, Some(hand)) => Self::Correct(hand),
+            (true, None) => Self::Stray,
+            (false, Some(hand)) => Self::Cue(hand),
+            (false, None) => Self::Idle,
         }
     }
 
@@ -142,7 +142,7 @@ impl KeyLight {
             (Self::Cue(hand), _) => palette::hand(hand),
             (Self::Correct(hand), _) => palette::hand_lit(hand),
             (Self::Stray, _) => palette::PRESSED,
-            (Self::Upcoming(hand), key) => palette::hand_hint(hand, key),
+            (Self::Guide, key) => palette::hand_hint(Hand::Right, key),
         }
     }
 
@@ -159,22 +159,9 @@ fn color_keys(
     held: Res<HeldKeys>,
     transport: Res<Transport>,
     song: Res<ActiveSong>,
-    judge: Res<Judge>,
     view: Res<View>,
     guide: Res<GuideKeys>,
 ) {
-    let now = transport.time;
-    let upcoming: HashMap<MidiNote, Hand> = song
-        .0
-        .iter()
-        .filter(|(id, n)| {
-            n.start > now
-                && n.start <= now + APPROACH
-                && judge.0.is_players(&song.0, *id)
-                && judge.0.status(*id) == NoteStatus::Pending
-        })
-        .map(|(_, n)| (n.pitch, n.hand))
-        .collect();
     let sounding: HashMap<MidiNote, Hand> = song
         .0
         .notes()
@@ -184,19 +171,14 @@ fn color_keys(
         .collect();
     keys.iter_mut()
         .for_each(|(key, mut sprite, mut transform)| {
-            let light = match KeyLight::of(
-                held.0.contains(&key.note),
-                sounding.get(&key.note).copied(),
-                upcoming.get(&key.note).copied(),
-            ) {
-                // Sight-reading: the keyboard mustn't give the answer away.
-                KeyLight::Cue(_) | KeyLight::Upcoming(_) if *view == View::SightReading => {
-                    KeyLight::Idle
-                }
-                // Guide keys show where to play, unless already pressed.
-                KeyLight::Idle if guide.0.contains(&key.note) => KeyLight::Upcoming(Hand::Right),
-                light => light,
-            };
+            let light =
+                match KeyLight::of(held.0.contains(&key.note), sounding.get(&key.note).copied()) {
+                    // Sight-reading: the keyboard mustn't give the answer away.
+                    KeyLight::Cue(_) if *view == View::SightReading => KeyLight::Idle,
+                    // Guide keys show where to play, unless already pressed.
+                    KeyLight::Idle if guide.0.contains(&key.note) => KeyLight::Guide,
+                    light => light,
+                };
             sprite.color = light.color(key.color);
             // Pressed keys sink, opening a dark sliver above them.
             transform.translation.y = if light.is_pressed() {

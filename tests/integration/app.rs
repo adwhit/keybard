@@ -25,7 +25,7 @@ use keybard::app::{
     self, ActiveSong, Backend, Judge, Keys, Logging, MidiInput, Options, PlayTone, Player, palette,
 };
 use keybard::layout;
-use keybard::music::{KeyColor, MidiNote};
+use keybard::music::MidiNote;
 use keybard::performance::{Hands, NoteStatus, PlayMode, Run, Score, Speed, Timing, Wait};
 use keybard::records::{RecordKey, Records, Submission};
 use keybard::saves::{SaveFile, Saves, Settings};

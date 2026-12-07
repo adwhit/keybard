@@ -235,6 +235,22 @@ fn keys_show_which_finger_to_use_as_notes_approach() {
 }
 
 #[test]
+fn keys_stay_plain_until_their_note_is_due() {
+    use keybard::app::piano::APPROACH;
+    let mut h = Harness::new(song(), PlayMode::Wait);
+    h.run_until(0.0);
+    [60, 48].iter().for_each(|p| h.midi(*p, KeyEdge::Down));
+    [60, 48].iter().for_each(|p| h.midi(*p, KeyEdge::Up));
+    // E4 is due at 1s: just before, its key is still an ordinary white key;
+    // the falling bar and finger number say what's coming.
+    h.run_until(1.0 - APPROACH.0 / 2.0);
+    assert_eq!(h.key_color(64), palette::WHITE_KEY);
+    // Wait mode holds the clock at E4 until it's played.
+    h.run_until(1.0);
+    assert_eq!(h.key_color(64), palette::hand(Hand::Right), "lit once due");
+}
+
+#[test]
 fn a_quiet_pause_hint_sits_in_the_corner_while_playing() {
     use keybard::app::hud::HelpText;
     let mut h = Harness::new(song(), PlayMode::Listen);
@@ -308,26 +324,6 @@ fn a_bar_of_count_in_clicks_and_numbers_before_the_music() {
         (h.time().0 + 4.0).abs() < 0.05,
         "restart goes back to the count-in"
     );
-}
-
-#[test]
-fn keys_hint_just_before_their_notes_arrive() {
-    use keybard::app::piano::APPROACH;
-    let mut h = Harness::new(song(), PlayMode::Wait);
-    // E4 starts at 1.0s; C4 is gated at 0.0 so press it to let time run.
-    h.run_until(0.0);
-    h.midi(60, KeyEdge::Down);
-    h.midi(48, KeyEdge::Down);
-    h.midi(60, KeyEdge::Up);
-    h.midi(48, KeyEdge::Up);
-    h.run_until(1.0 - APPROACH.0 - 0.1);
-    assert_eq!(h.key_color(64), palette::WHITE_KEY, "too early to hint");
-    h.run_until(1.0 - APPROACH.0 / 2.0);
-    assert_eq!(
-        h.key_color(64),
-        palette::hand_hint(Hand::Right, KeyColor::White)
-    );
-    assert_ne!(h.key_color(64), palette::WHITE_KEY);
 }
 
 #[test]
