@@ -176,6 +176,8 @@ fn switch(
     playlist.current = index;
     let (low, high) = next.pitch_range();
     range.0 = KeyRange::covering(low, high);
+    // A drill belongs to its song.
+    section.stop(&mut transport);
     let hands = judge.0.hands();
     judge.0 = Performance::new(&next);
     judge.0.set_hands(hands);
@@ -184,7 +186,6 @@ fn switch(
         speed: transport.speed,
         ..fresh
     };
-    section.0 = None;
     commands.remove_resource::<LastResult>();
     song.0 = next;
 }

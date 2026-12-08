@@ -359,8 +359,7 @@ fn move_bars(
             // out. Otherwise the computer's part is a translucent ghost when
             // you practise one hand, so your own notes stand out.
             let around_drill = section
-                .0
-                .as_ref()
+                .looping()
                 .is_some_and(|looping| !looping.region.contains(note.start));
             let yours = !transport.mode().is_scored() || judge.0.is_players(&song.0, bar.0);
             sprite.color = match (around_drill, yours) {

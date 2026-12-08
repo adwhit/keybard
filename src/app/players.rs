@@ -18,6 +18,7 @@ use super::menu::Screen;
 use super::practice::Practice;
 use super::results::RecordStore;
 use super::results::{Bests, Unlocked};
+use super::section::SectionLoop;
 use super::songs::Titles;
 use super::transport::{Metronome, Transport};
 use super::widgets::{button, label_text};
@@ -343,12 +344,14 @@ fn gather(
     labels: BarLabels,
     echo: MidiEcho,
     song: &ActiveSong,
+    section: &SectionLoop,
     chord_book: BTreeSet<(usize, Inversion)>,
 ) -> Settings {
     Settings {
         wait: transport.wait,
         hands: judge.0.hands(),
-        speed: transport.speed,
+        // A drill's speed is its own, never saved.
+        speed: section.your_speed(transport),
         sight_reading: view == View::SightReading,
         metronome: metronome == Metronome::On,
         labels,
@@ -371,6 +374,7 @@ fn save_settings(
     echo: Res<MidiEcho>,
     song: Res<ActiveSong>,
     book: Res<ChordBook>,
+    section: Res<SectionLoop>,
     mut saved: Local<Option<(PlayerName, Settings)>>,
 ) {
     let now = gather(
@@ -381,6 +385,7 @@ fn save_settings(
         *labels,
         *echo,
         &song,
+        &section,
         book.progress(),
     );
     let changed = saved

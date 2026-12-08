@@ -35,7 +35,7 @@ struct Chips;
 
 /// The card on the right: score, multiplier, accuracy and the chase.
 #[derive(Component)]
-struct ScoreCard;
+pub struct ScoreCard;
 
 /// The lines of the score card.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +48,7 @@ enum ScoreLine {
 }
 
 #[derive(Component)]
-struct ComboText;
+pub struct ComboText;
 
 #[derive(Component)]
 struct TimingText;
@@ -259,7 +259,7 @@ fn update_info(
     midi: Res<MidiStatus>,
 ) {
     let looping = || {
-        section.0.as_ref().map_or_else(String::new, |looping| {
+        section.looping().map_or_else(String::new, |looping| {
             let tempo = song.0.tempo;
             let first = looping.region.first_bar(tempo);
             let last = first + looping.region.bars(tempo) - 1;
@@ -387,8 +387,9 @@ fn update_score(
     time: Res<Time>,
     bests: Res<Bests>,
     song: Res<ActiveSong>,
+    section: Res<SectionLoop>,
 ) {
-    let scored = transport.mode().is_scored();
+    let scored = section.keeps_score(transport.mode());
     card.set_if_neq(if scored {
         Visibility::Inherited
     } else {
@@ -432,11 +433,12 @@ fn best_beaten(
     transport: Res<Transport>,
     bests: Res<Bests>,
     song: Res<ActiveSong>,
+    section: Res<SectionLoop>,
     mut was_ahead: Local<bool>,
 ) {
     let best = current_best(&bests, &song, &judge, &transport);
     let points = judge.0.score().points;
-    let ahead = transport.mode().is_scored()
+    let ahead = section.keeps_score(transport.mode())
         && transport.state == PlayState::Playing
         && matches!(records::chase(points, best), Chase::Ahead { .. });
     // A restart drops back behind and re-arms the pop.
@@ -462,6 +464,7 @@ fn update_combo(
     judge: Res<Judge>,
     time: Res<Time>,
     transport: Res<Transport>,
+    section: Res<SectionLoop>,
     mut last_combo: Local<u32>,
 ) {
     let combo = judge.0.score().combo;
@@ -472,7 +475,10 @@ fn update_combo(
     display.combo_pulse = (display.combo_pulse - time.delta_secs() * 5.0).max(0.0);
     let (text, color, transform) = &mut *combo_text;
     // The results card takes over at the end.
-    if combo < MIN_SHOWN_COMBO || transport.state == PlayState::Finished {
+    if combo < MIN_SHOWN_COMBO
+        || transport.state == PlayState::Finished
+        || !section.keeps_score(transport.mode())
+    {
         color.0 = color.0.with_alpha(0.0);
         return;
     }

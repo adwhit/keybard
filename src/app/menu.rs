@@ -34,6 +34,8 @@ pub enum Screen {
     Drill,
     /// Choosing or adding a player, from the start screen.
     Players,
+    /// Playing freely with the chords named, from the start screen.
+    JustPlay,
     Song,
 }
 
@@ -120,6 +122,13 @@ pub(super) fn navigate(
             }
             (Control::OpenPlayers, Screen::Menu) => {
                 *screen = Screen::Players;
+            }
+            (Control::JustPlay, Screen::Menu) => {
+                *screen = Screen::JustPlay;
+                info!("just playing");
+            }
+            (Control::Back | Control::LeaveJustPlay, Screen::JustPlay) => {
+                *screen = Screen::Menu;
             }
             (Control::Back | Control::OpenMenu, Screen::ChordBook | Screen::Players) => {
                 *screen = Screen::Menu;
@@ -235,6 +244,7 @@ fn spawn_screen(mut commands: Commands) {
                 children![
                     button(Control::Play, "Play", 26.0),
                     button(Control::Listen, "Listen", 26.0),
+                    button(Control::JustPlay, "Just play", 26.0),
                     button(Control::Quit, "Quit", 18.0),
                 ],
             ),
@@ -356,7 +366,9 @@ fn refresh(
 ) {
     let wanted = match *screen {
         Screen::Menu => Visibility::Inherited,
-        Screen::Song | Screen::ChordBook | Screen::Drill | Screen::Players => Visibility::Hidden,
+        Screen::Song | Screen::ChordBook | Screen::Drill | Screen::Players | Screen::JustPlay => {
+            Visibility::Hidden
+        }
     };
     root.set_if_neq(wanted);
     if *screen != Screen::Menu {

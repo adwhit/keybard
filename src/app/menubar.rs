@@ -105,12 +105,19 @@ fn install(world: &mut World) {
     let start_screen = item(Control::OpenMenu, "Start Screen");
     let start = item(Control::Play, "Play Song");
     let listen = item(Control::Listen, "Listen to Song");
+    let just_play = item(Control::JustPlay, "Just Play");
     let (sep_a, sep_b) = (separator(), separator());
     let (previous, next) = (
         item(Control::PreviousSong, "Previous Song"),
         item(Control::NextSong, "Next Song"),
     );
-    song_items.extend([&start_screen as &dyn IsMenuItem, &start, &listen, &sep_a]);
+    song_items.extend([
+        &start_screen as &dyn IsMenuItem,
+        &start,
+        &listen,
+        &just_play,
+        &sep_a,
+    ]);
     song_items.extend(songs.iter().map(|s| s as &dyn IsMenuItem));
     song_items.extend([&sep_b as &dyn IsMenuItem, &previous, &next]);
     let song_menu = submenu("Song", &song_items);
@@ -127,7 +134,7 @@ fn install(world: &mut World) {
             &item(Control::Slower, "Slower"),
             &item(Control::Faster, "Faster"),
             &separator(),
-            &item(Control::ToggleLoop, "Loop 4 Bars"),
+            &item(Control::ExitDrill, "Exit Drill"),
             &check(Control::ToggleMetronome, "Metronome", &mut checks),
             &check(Control::ToggleMidiEcho, "Mute MIDI Keyboard", &mut checks),
         ],

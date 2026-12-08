@@ -32,7 +32,11 @@ pub enum Control {
     ToggleWait,
     CycleHands,
     SetHands(Hands),
+    /// Drill the weakest bars (results card), or loop the 4 you're in (F3);
+    /// again ends the drill.
     ToggleLoop,
+    /// End a drill (pause panel): back to your own speed, where you are.
+    ExitDrill,
     ToggleMetronome,
     /// Mute (or unmute) notes played on the MIDI keyboard.
     ToggleMidiEcho,
@@ -52,6 +56,11 @@ pub enum Control {
     StartDrill,
     /// The players screen (from the start screen).
     OpenPlayers,
+    /// Just play: noodle and see the chords named (from the start screen).
+    JustPlay,
+    /// Back from Just play. No chord, so playing can't press it; the pause
+    /// cluster does the same from the piano.
+    LeaveJustPlay,
     /// Switch to the player at this index in the players list.
     SelectPlayer(usize),
     /// Start typing a new player's name.
@@ -90,6 +99,9 @@ impl Control {
             | Self::SelectSong(_)
             | Self::SelectPlayer(_)
             | Self::OpenPlayers
+            | Self::JustPlay
+            | Self::LeaveJustPlay
+            | Self::ExitDrill
             | Self::NewPlayer
             | Self::OpenMenu
             | Self::ToggleSettings
@@ -107,7 +119,9 @@ impl Control {
             Self::Play | Self::TogglePlay => ChordKey::major(P::C),
             Self::Listen => ChordKey::major(P::D),
             Self::NextSong => ChordKey::major(P::G),
-            Self::ToggleLoop => ChordKey::major(P::F),
+            // The results card drills; the pause panel, never shown with
+            // it, ends a drill.
+            Self::ToggleLoop | Self::ExitDrill => ChordKey::major(P::F),
             Self::OpenMenu => ChordKey::minor(P::A),
             // The pause panel: minors, as the song list (never shown with it)
             // uses.
@@ -128,6 +142,7 @@ impl Control {
             Self::ToggleMidiEcho => ChordKey::major(P::FSharp),
             Self::OpenChordBook => ChordKey::major(P::G),
             Self::OpenPlayers => ChordKey::major(P::B),
+            Self::JustPlay => ChordKey::major(P::A),
             // On the results card, never shown with the start screen.
             Self::ToggleSettings => ChordKey::major(P::B),
             // The chord book: chords no page (and no flash card) is. Gsus4
@@ -169,7 +184,7 @@ impl Control {
     }
 
     /// Every command without a parameter.
-    const PLAIN: [Self; 26] = [
+    const PLAIN: [Self; 29] = [
         Self::TogglePlay,
         Self::Restart,
         Self::SeekBack,
@@ -180,6 +195,7 @@ impl Control {
         Self::ToggleWait,
         Self::CycleHands,
         Self::ToggleLoop,
+        Self::ExitDrill,
         Self::ToggleMetronome,
         Self::ToggleAchievements,
         Self::ToggleSightReading,
@@ -193,6 +209,8 @@ impl Control {
         Self::Listen,
         Self::OpenMenu,
         Self::OpenPlayers,
+        Self::JustPlay,
+        Self::LeaveJustPlay,
         Self::NewPlayer,
         Self::Back,
         Self::Quit,

@@ -1,7 +1,7 @@
 //! Pausing without leaving the piano. Three neighbouring keys held together
 //! (C, C#, D, say) pause the song, and do it again to carry on. While
-//! paused, a panel appears over the song with Resume, Restart and Loop and
-//! the settings panel, each button with the chord that presses it, so speed,
+//! paused, a panel appears over the song with Resume, Restart (and, in a
+//! drill, Exit drill) and the settings panel, each button with the chord that presses it, so speed,
 //! mode, hands and the rest can all be changed from the keys.
 //!
 //! The cluster's own notes would otherwise count as wrong notes. Before
@@ -16,6 +16,7 @@ use tracing::info;
 use super::controls::Control;
 use super::input::{KeyEdge, NoteInput};
 use super::menu::Screen;
+use super::section::SectionLoop;
 use super::settings_panel::{row, spawn_settings_panel};
 use super::songs::Playlist;
 use super::transport::{PlayState, Transport};
@@ -104,6 +105,10 @@ fn pause_by_cluster(
 #[derive(Component, Debug)]
 pub struct PausePanel;
 
+/// A button only there during a drill.
+#[derive(Component, Debug)]
+struct DrillOnly;
+
 /// How to get going again.
 const HINT: &str =
     "Hold three neighbouring keys (C C# D) again to carry on, or play a button's chord";
@@ -150,7 +155,7 @@ fn spawn_panel(mut commands: Commands, playlist: Res<Playlist>) {
                     card.spawn(row(())).with_children(|actions| {
                         actions.spawn(button(Control::TogglePlay, "Resume", 20.0));
                         actions.spawn(button(Control::Restart, "Restart", 16.0));
-                        actions.spawn(button(Control::ToggleLoop, "Loop 4 bars", 16.0));
+                        actions.spawn((DrillOnly, button(Control::ExitDrill, "Exit drill", 16.0)));
                         if several_songs {
                             actions.spawn(button(Control::NextSong, "Next song", 16.0));
                         }
@@ -161,15 +166,36 @@ fn spawn_panel(mut commands: Commands, playlist: Res<Playlist>) {
         });
 }
 
+type DrillButtons<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Visibility, &'static mut Node),
+    (With<DrillOnly>, Without<PausePanel>),
+>;
+
 fn show(
     screen: Res<Screen>,
     transport: Res<Transport>,
+    section: Res<SectionLoop>,
     mut panel: Single<&mut Visibility, With<PausePanel>>,
+    mut drill_only: DrillButtons,
 ) {
     let paused = *screen == Screen::Song && transport.state == PlayState::Paused;
     panel.set_if_neq(if paused {
         Visibility::Inherited
     } else {
         Visibility::Hidden
+    });
+    // Hidden so its chord can't press it, and out of the row.
+    let (visibility, display) = if section.is_drilling() {
+        (Visibility::Inherited, Display::Flex)
+    } else {
+        (Visibility::Hidden, Display::None)
+    };
+    drill_only.iter_mut().for_each(|(mut v, mut node)| {
+        v.set_if_neq(visibility);
+        if node.display != display {
+            node.display = display;
+        }
     });
 }

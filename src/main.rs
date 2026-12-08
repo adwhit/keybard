@@ -52,6 +52,7 @@ impl From<Mode> for PlayMode {
 enum OpenArg {
     ChordBook,
     FlashCards,
+    JustPlay,
 }
 
 /// Falling-bars piano trainer.
@@ -258,6 +259,7 @@ fn main() -> ExitCode {
         screen: match (cli.open, direct && !cli.start_screen) {
             (Some(OpenArg::ChordBook), _) => Screen::ChordBook,
             (Some(OpenArg::FlashCards), _) => Screen::Drill,
+            (Some(OpenArg::JustPlay), _) => Screen::JustPlay,
             (None, true) => Screen::Song,
             (None, false) => Screen::Menu,
         },

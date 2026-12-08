@@ -361,8 +361,7 @@ fn results_show_per_bar_accuracy_and_f3_drills_the_weakest_bars() {
     let region = h
         .world()
         .resource::<SectionLoop>()
-        .0
-        .as_ref()
+        .looping()
         .expect("drilling")
         .region;
     assert_eq!(region.start, Seconds(0.0));

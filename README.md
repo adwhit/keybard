@@ -36,7 +36,8 @@ just listen twinkle                # render the song to target/twinkle.wav
 
 `just run` opens on the start screen: click a song, set it up in the
 settings panel beside the song list, then **Play** (or press Enter) to play it
-yourself, or **Listen** to hear it play itself first. Escape during a song comes back to it, and Escape
+yourself, or **Listen** to hear it play itself first. **Just play** skips the
+song and names the chords you play (see below). Escape during a song comes back to it, and Escape
 there quits. Giving a song, MIDI file, `--mode`, `--loop` or `--autopilot` on
 the command line goes straight into the song (`--start-screen` opens the start
 screen anyway). Everything can be driven with the mouse: the results card has
@@ -78,10 +79,18 @@ Hold three neighbouring keys together (C, C♯ and D, say, in any octave) to
 pause a song; do it again to carry on. Nothing in a song asks for that
 cluster, and its notes are never counted as wrong notes, so pausing costs no
 score or combo. While paused (by the cluster or Space) a panel over the song
-offers **Resume** (C), **Restart** (Cm), **Loop 4 bars** (F), **Next song**
-(G) and **Start screen** (Am), above the settings panel, each pressed by its
+offers **Resume** (C), **Restart** (Cm), **Exit drill** (F, only while
+drilling), **Next song** (G) and **Start screen** (Am), above the settings panel, each pressed by its
 chord. Speed, Wait and hands can all be changed without leaving the song or
 touching the computer.
+
+**Just play** (start screen, chord A) is for noodling: no song, no score,
+just the piano. Whatever you hold is named in big letters, with the bass
+note after a slash when it isn't the root (E G C is "C/E"); anything that
+isn't a chord shows as its notes. Chords held for a moment are listed as you
+go, the last eight. Chords press no buttons there, so you can play anything.
+The magic chord out is the pause cluster (three neighbouring keys, C C♯ D);
+Esc or **Back** work too. `--open just-play` starts there.
 
 The **Chord book** (start screen, chord G, or F8) has a page for each of the
 24 major and minor triads, easiest first: the chord's notes and makeup, its
@@ -216,21 +225,28 @@ metronome clicks the last bar (accent on the first beat) while a big
 countdown shows the beats left before the first note. F4 keeps the metronome clicking
 on every beat while you play, accented on each bar's downbeat.
 
-### Looping a section
+### Drilling a section
 
-F3 loops the 4 bars you're in, or start with `--loop 9` to drill bars 9-12.
+A drill loops 4 bars: **Drill weakest bars** on the results card (or F3
+there), F3 mid-song for the 4 bars you're in, or `--loop 9` to drill bars
+9-12. A drill is a little mode of its own and changes none of your settings.
 When the clock reaches the end of the section it rewinds to a lead-in before
-it, re-arms the notes and counts a pass. The lead-in is a warm-up: the music
+it, re-arms the notes and counts a pass. A drill keeps no score: no points,
+multiplier, accuracy, combo count or streak glow, just each pass's tally. The
+lead-in is a warm-up: the music
 before the section falls as greyed-out bars (and grey notes on the staff),
 played for you and never scored or waited on. What follows the section shows
 greyed out too, so you can see the end coming. The HUD shows the pass number, how
 many passes were clean, and the last pass's hits, misses and wrong notes. The
-section is highlighted on the progress strip. F3 again stops looping.
+section is highlighted on the progress strip. Restart goes back to the
+drill's lead-in. F3 again, **Exit drill** on the pause panel (or the menu bar)
+or leaving for the start screen ends the drill, where you are.
 
 In Wait and Play the loop doubles as a speed trainer. Each clean pass (no
-misses or wrong notes) raises the speed 5% ("SPEED 75%"), on past full tempo
-up to 200%, and a messy pass holds it. Drilling your weakest bars from the results card
-starts at 70%.
+misses or wrong notes) raises the speed 5%, with a brief "LEVEL UP · 75%", on
+past full tempo up to 200%, and a messy pass holds it. Drilling your weakest
+bars from the results card starts at 70%. That speed is the drill's own: it is
+never saved, and when the drill ends you're back at the speed you had before.
 
 ### Dynamics
 
@@ -370,7 +386,7 @@ that records every judgement as a coloured tick.
 | Tab | Wait for me on / off |
 | F1 | bar labels: fingers + names / fingers / names / off |
 | F2 | practise both hands / right / left |
-| F3 | loop the current 4 bars / stop looping |
+| F3 | drill the current 4 bars (the weakest, on the results card) / end the drill |
 | F4 | metronome on / off |
 | F5 | achievements gallery |
 | F6 | sight-reading mode (no bars or key cues) |

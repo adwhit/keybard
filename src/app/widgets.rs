@@ -191,7 +191,7 @@ fn style_buttons(
         sight_reading: *view == View::SightReading,
         metronome: *metronome == Metronome::On,
         midi_muted: *echo == MidiEcho::Mute,
-        looping: section.0.is_some(),
+        looping: section.is_drilling(),
         results_settings: results_settings.is_shown(),
     };
     buttons

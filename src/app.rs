@@ -20,6 +20,7 @@ pub mod fonts;
 pub mod heat;
 pub mod hud;
 pub mod input;
+mod just_play;
 pub mod menu;
 #[cfg(target_os = "macos")]
 mod menubar;
@@ -229,12 +230,14 @@ pub fn build(options: Options) -> App {
         player: options.saves.current(),
         saves: options.saves.clone(),
     };
-    let looping = options.loop_from.map(|bar| {
+    let mut section = section::SectionLoop::default();
+    if let Some(bar) = options.loop_from {
         let looping = section::Looping::from_bar(options.song.tempo, bar, options.song.duration());
         transport.time = looping.region.start + transport.start;
         performance.seek(&options.song, transport.time);
-        looping
-    });
+        let speed = transport.speed;
+        section.start(looping, &mut transport, speed);
+    }
 
     let mut app = App::new();
     app.add_plugins(default_plugins(
@@ -254,7 +257,7 @@ pub fn build(options: Options) -> App {
         .insert_resource(Keys(keys))
         .insert_resource(Judge(performance))
         .insert_resource(transport)
-        .insert_resource(section::SectionLoop(looping))
+        .insert_resource(section)
         .insert_resource(options.playlist)
         .insert_resource(if settings.sight_reading {
             falling::View::SightReading
@@ -318,6 +321,7 @@ pub fn build(options: Options) -> App {
             widgets::plugin,
             book::plugin,
             drill::plugin,
+            just_play::plugin,
             players::plugin(profile),
         ));
     if options.player == Player::Autopilot {

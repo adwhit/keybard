@@ -71,8 +71,8 @@ fn the_pause_panel_shows_the_same_settings_panel() {
     let mut h = super::pause::paused_mid_song();
     assert_eq!(panel_buttons(&mut h), (1, expected()));
     assert!(
-        h.has_button(Control::ToggleLoop),
-        "looping is a pause action"
+        !h.has_button(Control::ToggleLoop) && !h.has_button(Control::ExitDrill),
+        "no looping from the pause panel, and no drill to exit"
     );
 }
 

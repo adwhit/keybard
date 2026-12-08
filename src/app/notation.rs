@@ -345,8 +345,7 @@ fn update_heads(
             transform.translation.x = x;
             transform.translation.y = staff::y(clef, position);
             let around_drill = section
-                .0
-                .as_ref()
+                .looping()
                 .is_some_and(|looping| !looping.region.contains(note.start));
             let wanted = if around_drill {
                 // Warm-up and tail of a drilled section, as on the bars.

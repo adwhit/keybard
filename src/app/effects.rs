@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
 
+use super::section::SectionLoop;
 use super::textures::Textures;
 use super::transport::{CountInTick, Transport};
 use super::{ActiveSong, Feedback, Judge, Keys, Phase, palette};
@@ -344,9 +345,16 @@ fn touch_cues(
     });
 }
 
-fn combo_milestones(mut commands: Commands, judge: Res<Judge>, mut last_combo: Local<u32>) {
+fn combo_milestones(
+    mut commands: Commands,
+    judge: Res<Judge>,
+    transport: Res<Transport>,
+    section: Res<SectionLoop>,
+    mut last_combo: Local<u32>,
+) {
     let combo = judge.0.score().combo;
     if combo > *last_combo
+        && section.keeps_score(transport.mode())
         && let Some(milestone) = MILESTONES
             .iter()
             .find(|m| (*last_combo + 1..=combo).contains(*m))

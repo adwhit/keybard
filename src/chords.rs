@@ -104,9 +104,8 @@ fn has(weights: &Weights, pc: u8) -> bool {
     weights[usize::from(pc % 12)] > 1e-4
 }
 
-/// The exact chord formed by these notes, if they spell one completely
-/// with nothing extra.
-pub fn name(notes: &[MidiNote], key: KeySignature) -> Option<String> {
+/// The root and quality of the chord these notes spell exactly.
+fn identify(notes: &[MidiNote]) -> Option<(u8, Quality)> {
     let mut weights: Weights = [0.0; 12];
     notes
         .iter()
@@ -116,8 +115,27 @@ pub fn name(notes: &[MidiNote], key: KeySignature) -> Option<String> {
         Quality::ALL.into_iter().find_map(|q| {
             let tones: Vec<u8> = q.intervals().iter().map(|i| (root + i) % 12).collect();
             let exact = tones.len() == present && tones.iter().all(|pc| has(&weights, *pc));
-            exact.then(|| format!("{}{}", root_name(root, key), q.suffix()))
+            exact.then_some((root, q))
         })
+    })
+}
+
+/// The exact chord formed by these notes, if they spell one completely
+/// with nothing extra.
+pub fn name(notes: &[MidiNote], key: KeySignature) -> Option<String> {
+    identify(notes).map(|(root, q)| format!("{}{}", root_name(root, key), q.suffix()))
+}
+
+/// Like [`name`], with the bass note after a slash when it isn't the root:
+/// E G C is "C/E".
+pub fn with_bass(notes: &[MidiNote], key: KeySignature) -> Option<String> {
+    let (root, q) = identify(notes)?;
+    let chord = format!("{}{}", root_name(root, key), q.suffix());
+    let bass = notes.iter().min()?.pitch_class().semitone();
+    Some(if bass == root {
+        chord
+    } else {
+        format!("{chord}/{}", root_name(bass, key))
     })
 }
 

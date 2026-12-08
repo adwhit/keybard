@@ -251,6 +251,12 @@ impl Performance {
         self.stall = Seconds(0.0);
     }
 
+    /// Start the streak again from nothing, as at a drilled section's
+    /// restart: unlike a miss, nothing counts against the player.
+    pub fn restart_streak(&mut self) {
+        self.score.combo = 0;
+    }
+
     pub fn reset(&mut self, song: &Song) {
         let (hands, focus) = (self.hands, self.focus);
         *self = Self::new(song);

@@ -6,11 +6,12 @@ use tracing::info;
 
 use super::controls::Control;
 use super::effects::{Emphasis, popup};
+use super::menu::Screen;
 use super::results::LastResult;
-use super::transport::{PlayState, Transport, advance};
+use super::transport::{PlayState, Transport, advance, controls};
 use super::{ActiveSong, Judge, Phase, palette};
 use crate::layout;
-use crate::performance::{Score, Speed, Timing};
+use crate::performance::{PlayMode, Score, Speed, Timing};
 use crate::practice::{DRILL_START_SPEED, LoopRegion, trainer_speed};
 use crate::song::{Seconds, Tempo};
 
@@ -69,8 +70,58 @@ impl Looping {
     }
 }
 
+/// A drill: a few bars looped, as a little mode of its own. Its speed is
+/// its own too (the trainer steps it up), and ending the drill, however it
+/// ends, hands back the speed you had before it.
+#[derive(Debug, Clone, PartialEq)]
+struct Drilling {
+    looping: Looping,
+    /// Your speed setting from before the drill, to go back to.
+    your_speed: Speed,
+}
+
 #[derive(Resource, Debug, Default)]
-pub struct SectionLoop(pub Option<Looping>);
+pub struct SectionLoop(Option<Drilling>);
+
+impl SectionLoop {
+    pub fn looping(&self) -> Option<&Looping> {
+        self.0.as_ref().map(|d| &d.looping)
+    }
+
+    pub fn is_drilling(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Whether a run shows a score: drilled bars don't. A drill is for
+    /// getting the notes right, and points, combos and streak glow only
+    /// distract; each pass's hits, misses and wrong notes are its tally.
+    pub fn keeps_score(&self, mode: PlayMode) -> bool {
+        mode.is_scored() && !self.is_drilling()
+    }
+
+    /// Start drilling `looping` at `speed`, putting your own speed aside.
+    pub fn start(&mut self, looping: Looping, transport: &mut Transport, speed: Speed) {
+        let your_speed = self.your_speed(transport);
+        transport.speed = speed;
+        self.0 = Some(Drilling {
+            looping,
+            your_speed,
+        });
+    }
+
+    /// End the drill, if there is one, and give back your speed.
+    pub fn stop(&mut self, transport: &mut Transport) {
+        if let Some(drilling) = self.0.take() {
+            transport.speed = drilling.your_speed;
+            info!(speed = transport.speed.get(), "drill over");
+        }
+    }
+
+    /// Your speed setting: during a drill, the one it will give back.
+    pub fn your_speed(&self, transport: &Transport) -> Speed {
+        self.0.as_ref().map_or(transport.speed, |d| d.your_speed)
+    }
+}
 
 /// Highlight of the looped section on the progress strip.
 #[derive(Component)]
@@ -82,9 +133,10 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                (toggle, sync_focus)
+                (steer, sync_focus)
                     .chain()
                     .in_set(Phase::Simulate)
+                    .after(controls)
                     .before(advance),
                 wrap.in_set(Phase::Simulate).after(advance),
                 show_highlight.in_set(Phase::Present),
@@ -92,17 +144,51 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-fn toggle(
+/// Start, restart and end drills. A drill ends however you leave it: F3,
+/// Exit drill on the pause panel, or the start screen.
+fn steer(
     mut controls: MessageReader<Control>,
     mut section: ResMut<SectionLoop>,
     mut transport: ResMut<Transport>,
     song: Res<ActiveSong>,
     mut judge: ResMut<Judge>,
+    screen: Res<Screen>,
     result: Option<Res<LastResult>>,
 ) {
-    if !controls.read().any(|c| *c == Control::ToggleLoop) {
-        return;
+    if *screen != Screen::Song {
+        section.stop(&mut transport);
     }
+    controls.read().for_each(|control| match *control {
+        Control::ToggleLoop => toggle(
+            &mut section,
+            &mut transport,
+            &song,
+            &mut judge,
+            result.as_deref(),
+        ),
+        Control::ExitDrill => section.stop(&mut transport),
+        // The transport has gone back to the top; a drill goes back to its
+        // lead-in instead, and the pass starts over.
+        Control::Restart => {
+            if let Some(drilling) = section.0.as_mut() {
+                judge.0.reset(&song.0);
+                transport.time = drilling.looping.region.start + transport.start;
+                judge.0.seek(&song.0, transport.time);
+                drilling.looping.baseline = judge.0.score().clone();
+                info!("restarted the drill");
+            }
+        }
+        _ => {}
+    });
+}
+
+fn toggle(
+    section: &mut SectionLoop,
+    transport: &mut Transport,
+    song: &ActiveSong,
+    judge: &mut Judge,
+    result: Option<&LastResult>,
+) {
     // From the results card, F3 drills the weakest stretch.
     let weakest = result
         .filter(|_| transport.state == PlayState::Finished)
@@ -113,32 +199,28 @@ fn toggle(
         transport.time = looping.region.start + transport.start;
         judge.0.seek(&song.0, transport.time);
         transport.state = PlayState::Playing;
-        transport.speed = Speed::new(DRILL_START_SPEED);
         info!(bar, "drilling the weakest section");
-        section.0 = Some(looping);
+        section.start(looping, transport, Speed::new(DRILL_START_SPEED));
         return;
     }
-    section.0 = match section.0 {
-        Some(_) => {
-            info!("loop cleared");
-            None
-        }
-        None => {
-            let region =
-                LoopRegion::around(song.0.tempo, transport.time, LOOP_BARS, song.0.duration());
-            info!(?region, "looping section");
-            Some(Looping {
-                baseline: judge.0.score().clone(),
-                ..Looping::new(region)
-            })
-        }
+    if section.is_drilling() {
+        section.stop(transport);
+        return;
+    }
+    let region = LoopRegion::around(song.0.tempo, transport.time, LOOP_BARS, song.0.duration());
+    info!(?region, "looping section");
+    let looping = Looping {
+        baseline: judge.0.score().clone(),
+        ..Looping::new(region)
     };
+    let speed = transport.speed;
+    section.start(looping, transport, speed);
 }
 
 /// While a section loops, only its notes are the player's; the computer
 /// plays the warm-up before it and anything after it.
 fn sync_focus(section: Res<SectionLoop>, mut judge: ResMut<Judge>) {
-    let wanted = section.0.as_ref().map(|looping| looping.region);
+    let wanted = section.looping().map(|looping| looping.region);
     if judge.0.focus() != wanted {
         judge.0.set_focus(wanted);
     }
@@ -151,7 +233,7 @@ fn wrap(
     song: Res<ActiveSong>,
     mut judge: ResMut<Judge>,
 ) {
-    let Some(looping) = section.0.as_mut() else {
+    let Some(looping) = section.0.as_mut().map(|d| &mut d.looping) else {
         return;
     };
     // Rewind as far as a normal start, so the notes fall into view again.
@@ -171,7 +253,7 @@ fn wrap(
             info!(speed, "speed trainer stepped up");
             popup(
                 &mut commands,
-                &format!("SPEED {:.0}%", speed * 100.0),
+                &format!("LEVEL UP  ·  {:.0}%", speed * 100.0),
                 palette::timing(Timing::Great),
                 Vec2::new(0.0, 60.0),
                 30.0,
@@ -182,6 +264,8 @@ fn wrap(
     }
     transport.time = rewind;
     judge.0.seek(&song.0, rewind);
+    // Each pass is a fresh attempt: a streak doesn't carry over the restart.
+    judge.0.restart_streak();
     info!(passes = looping.passes, ?pass, "loop pass complete");
 }
 
@@ -203,7 +287,7 @@ fn show_highlight(
     mut highlight: Single<(&mut Transform, &mut Sprite, &mut Visibility), With<LoopHighlight>>,
 ) {
     let (transform, sprite, visibility) = &mut *highlight;
-    match &section.0 {
+    match section.looping() {
         Some(looping) => {
             let duration = song.0.duration().0;
             let x = |t: Seconds| layout::LEFT + t.0 / duration * layout::CANVAS_WIDTH;

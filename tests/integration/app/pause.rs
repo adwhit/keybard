@@ -142,7 +142,7 @@ fn every_pause_panel_button_has_its_own_chord() {
         .filter(|(_, v)| v.get())
         .map(|(b, _)| b.0)
         .collect();
-    assert!(controls.len() >= 14, "{controls:?}");
+    assert!(controls.len() >= 13, "{controls:?}");
     let mut chords: Vec<String> = controls
         .iter()
         .map(|c| {

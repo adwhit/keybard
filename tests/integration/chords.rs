@@ -1,5 +1,5 @@
 use keybard::builtin::BuiltinSong;
-use keybard::chords::{name, progression};
+use keybard::chords::{name, progression, with_bass};
 use keybard::key::KeySignature;
 use keybard::music::MidiNote;
 
@@ -105,4 +105,20 @@ fn single_note_bass_lines_are_harmonised_per_bar() {
         "{fur_elise:?}"
     );
     assert!(fur_elise.contains(&"Am".to_owned()) && fur_elise.contains(&"E".to_owned()));
+}
+
+fn chord_over_bass(notes: &[u8]) -> Option<String> {
+    let notes: Vec<MidiNote> = notes.iter().map(|v| n(*v)).collect();
+    with_bass(&notes, KeySignature::new(0))
+}
+
+#[test]
+fn inversions_name_their_bass_note() {
+    assert_eq!(chord_over_bass(&[60, 64, 67]).as_deref(), Some("C"));
+    assert_eq!(chord_over_bass(&[64, 67, 72]).as_deref(), Some("C/E"));
+    assert_eq!(chord_over_bass(&[55, 60, 64]).as_deref(), Some("C/G"));
+    assert_eq!(chord_over_bass(&[57, 60, 64, 67]).as_deref(), Some("Am7"));
+    assert_eq!(chord_over_bass(&[60, 67]).as_deref(), Some("C5"));
+    assert_eq!(chord_over_bass(&[60]), None);
+    assert_eq!(chord_over_bass(&[60, 61, 62]), None);
 }
