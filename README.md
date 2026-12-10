@@ -548,8 +548,10 @@ Layout:
 - `src/render.rs`: offline song mixdown to WAV
 - `src/practice.rs`: loop regions for drilling sections
 - `src/pacing.rs`: frame pacing: the window's clock moves on by whole display
-  refreshes (learnt from the frames), not by the frames' jittery wake-up
-  times, so the falling notes glide; `src/app/frame_pacing.rs` applies it
+  refreshes (the rate read from the window's screen, learnt from the frames
+  only if it won't say), not by the frames' jittery wake-up times, so the
+  falling notes glide; `src/app/frame_pacing.rs` applies it, and logs every
+  frame's timing with `RUST_LOG=keybard::app::frame_pacing=debug`
 - `src/layout.rs`: screen geometry (key placement, fall and staff coordinates)
 - `src/glyph.rs`: clefs as filled strokes (treble with engraved
   thick-and-thin widths, bass with a broad-nib pen)

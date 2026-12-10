@@ -7,6 +7,11 @@
 //! reads as judder. The pacer instead moves time on by whole refreshes: one
 //! per frame, more only when a refresh was clearly missed, nudging gently
 //! back towards the real clock so it never drifts.
+//!
+//! The refresh interval comes from the display when it says (see
+//! [`FramePacer::know_refresh`]); otherwise it's learnt from the frames.
+//! Learning is a fallback: the burst of frames at launch can throw it for
+//! seconds, and while it's off the notes creep then jump.
 
 use std::time::Duration;
 
@@ -36,12 +41,20 @@ const MAX_AHEAD: f32 = 3.0;
 /// A stall this long (a hidden window, loading) is taken in one step.
 const STALL: f32 = 0.25;
 
+/// Where the refresh interval comes from.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Rate {
+    /// Learnt from the frames, this many seen so far.
+    Learning { frames: f32 },
+    /// Told by the display.
+    Known,
+}
+
 #[derive(Debug, Clone)]
 pub struct FramePacer {
-    /// The display's refresh interval, in seconds, as learnt.
+    /// The display's refresh interval, in seconds.
     interval: f32,
-    /// Frames seen while learning it.
-    frames: f32,
+    rate: Rate,
     /// How long frames have been taking lately: one refresh, or two on a
     /// machine that can't keep up.
     period: f32,
@@ -59,15 +72,27 @@ impl FramePacer {
     pub fn new() -> Self {
         Self {
             interval: DEFAULT_INTERVAL,
-            frames: PRIOR_FRAMES,
+            rate: Rate::Learning {
+                frames: PRIOR_FRAMES,
+            },
             period: DEFAULT_INTERVAL,
             behind: 0.0,
         }
     }
 
-    /// The display's refresh interval, as learnt so far.
+    /// The display's refresh interval, as known or learnt so far.
     pub fn interval(&self) -> Duration {
         Duration::from_secs_f32(self.interval)
+    }
+
+    /// The display says it refreshes every `interval`: use that from now on
+    /// rather than learning it. Again if the window moves to another screen.
+    pub fn know_refresh(&mut self, interval: Duration) {
+        let interval = interval.as_secs_f32();
+        if interval > 0.0 {
+            self.interval = interval;
+            self.rate = Rate::Known;
+        }
     }
 
     /// How far to move time on for a frame that came `raw` after the last.
@@ -101,13 +126,16 @@ impl FramePacer {
     /// their mean. Stalls, missed refreshes and doubled-up frames say
     /// nothing about it.
     fn learn(&mut self, raw: f32) {
+        let Rate::Learning { frames } = &mut self.rate else {
+            return;
+        };
         if !(0.4 * self.interval..1.6 * self.interval).contains(&raw) {
             return;
         }
-        self.frames += 1.0;
+        *frames += 1.0;
         // Warming up: a plain average, so a 120 Hz display is found fast.
-        let rate = if self.frames <= WARM_UP_FRAMES {
-            1.0 / self.frames
+        let rate = if *frames <= WARM_UP_FRAMES {
+            1.0 / *frames
         } else {
             LEARN
         };

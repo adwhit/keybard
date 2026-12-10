@@ -112,3 +112,45 @@ fn a_long_stall_is_taken_in_one_go() {
     let next = step(&mut pacer, REFRESH);
     assert!((next - REFRESH).abs() < 0.5, "{next}");
 }
+
+/// Frame times from a real launch at 60 Hz: the window appears after a long
+/// stall, a burst of frames fills the swapchain, then the usual cadence.
+const LAUNCH_MS: [f32; 21] = [
+    517.9, 58.0, 6.9, 32.8, 2.5, 2.8, 2.2, 1.6, 1.8, 4.1, 5.3, 1.8, 8.2, 3.7, 7.9, 7.8, 9.2, 37.5,
+    3.2, 33.0, 14.9,
+];
+
+#[test]
+fn told_the_display_rate_the_launch_burst_cant_throw_it() {
+    let mut pacer = FramePacer::new();
+    pacer.know_refresh(Duration::from_secs_f32(REFRESH / 1000.0));
+    LAUNCH_MS.iter().for_each(|&raw| {
+        step(&mut pacer, raw);
+    });
+    // Learning from that burst once made frames step 13.5 ms, then a
+    // double step every so often to catch up: notes crept, then jumped.
+    (0..5)
+        .flat_map(|_| MEASURED_MS)
+        .enumerate()
+        .for_each(|(i, raw)| {
+            let s = step(&mut pacer, raw);
+            assert!(
+                (s - REFRESH).abs() < 0.5,
+                "frame {i} after launch: {raw:.1} ms became {s:.2} ms"
+            );
+        });
+    assert!((ms(pacer.interval()) - REFRESH).abs() < 1e-3);
+}
+
+#[test]
+fn a_known_rate_can_change_when_the_window_moves_screens() {
+    let mut pacer = FramePacer::new();
+    pacer.know_refresh(Duration::from_secs_f32(REFRESH / 1000.0));
+    let refresh_120 = 1000.0 / 120.0;
+    pacer.know_refresh(Duration::from_secs_f32(refresh_120 / 1000.0));
+    (0..30).for_each(|_| {
+        step(&mut pacer, refresh_120);
+    });
+    let s = step(&mut pacer, refresh_120 + 1.0);
+    assert!((s - refresh_120).abs() < 0.3, "{s}");
+}
