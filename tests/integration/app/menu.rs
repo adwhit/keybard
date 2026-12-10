@@ -487,3 +487,79 @@ fn the_title_is_set_in_the_classical_face() {
         "the face is installed"
     );
 }
+
+fn whole_book(current: usize) -> Harness {
+    use clap::ValueEnum;
+    let book: Vec<SongSource> = BuiltinSong::value_variants()
+        .iter()
+        .map(|b| SongSource::Builtin(*b))
+        .collect();
+    Harness::build(Options {
+        song: BuiltinSong::value_variants()[current].load().unwrap(),
+        run: Run::Listen,
+        settings: Settings::default(),
+        midi_input: MidiInput::Disabled,
+        backend: Backend::Headless,
+        logging: Logging::Disabled,
+        player: Player::Human,
+        saves: Saves::memory(),
+        loop_from: None,
+        playlist: Playlist::new(book, current),
+        screen: Screen::Menu,
+    })
+}
+
+#[test]
+fn the_song_book_is_shown_a_page_at_a_time() {
+    let mut h = whole_book(0);
+    h.frames(2);
+    // The first page: eight songs, easiest first, each with its difficulty.
+    (0..8).for_each(|i| assert!(h.has_button(Control::SelectSong(i)), "{i}"));
+    assert!(!h.has_button(Control::SelectSong(8)));
+    assert!(
+        h.ui_texts().iter().any(|t| t == "1/10"),
+        "Mary's difficulty"
+    );
+    assert!(!h.has_button(Control::PreviousSongPage), "nothing easier");
+    assert!(h.ui_texts().iter().any(|t| t.contains("1 of 3")));
+
+    h.click(Control::NextSongPage);
+    h.frames(2);
+    assert!(!h.has_button(Control::SelectSong(0)));
+    (8..16).for_each(|i| assert!(h.has_button(Control::SelectSong(i)), "{i}"));
+    // A page's songs take the same chords as every other page's.
+    assert_eq!(
+        Control::SelectSong(8).chord(),
+        Control::SelectSong(0).chord()
+    );
+    h.click(Control::NextSongPage);
+    h.frames(2);
+    assert!(h.has_button(Control::SelectSong(16)));
+    assert!(!h.has_button(Control::NextSongPage), "nothing harder");
+
+    // Picking a song from the last page plays it.
+    h.click(Control::SelectSong(16));
+    assert!(
+        h.world()
+            .resource::<ActiveSong>()
+            .0
+            .title
+            .starts_with("Fur Elise")
+    );
+}
+
+#[test]
+fn the_page_follows_the_song() {
+    let mut h = whole_book(12);
+    h.frames(2);
+    assert!(h.has_button(Control::SelectSong(12)), "opens on its page");
+    assert!(!h.has_button(Control::SelectSong(0)));
+    // Stepping songs (PgUp) onto another page turns to it.
+    h.tap(KeyCode::PageUp);
+    h.tap(KeyCode::PageUp);
+    h.tap(KeyCode::PageUp);
+    h.tap(KeyCode::PageUp);
+    h.tap(KeyCode::PageUp);
+    h.frames(2);
+    assert!(h.has_button(Control::SelectSong(7)));
+}

@@ -48,6 +48,10 @@ pub enum Control {
     PreviousSong,
     NextSong,
     SelectSong(usize),
+    /// The start screen's song list, a page at a time: easier songs...
+    PreviousSongPage,
+    /// ...and harder ones.
+    NextSongPage,
     /// Back to the start screen.
     OpenMenu,
     /// The chord book (from the start screen).
@@ -95,6 +99,8 @@ impl Control {
             Self::Play | Self::StartDrill => KeyCode::Enter,
             Self::Back => KeyCode::Escape,
             Self::Listen
+            | Self::PreviousSongPage
+            | Self::NextSongPage
             | Self::SetHands(_)
             | Self::SelectSong(_)
             | Self::SelectPlayer(_)
@@ -152,7 +158,11 @@ impl Control {
             Self::StartDrill => ChordKey::sus4(P::D),
             Self::Back => ChordKey::diminished(P::B),
             Self::SelectPlayer(i) => return PLAYER_CHORDS.get(i).copied(),
-            Self::SelectSong(i) => return SONG_CHORDS.get(i).copied(),
+            // Song pages: sus4s, as Slower and Faster step the speed.
+            Self::PreviousSongPage => ChordKey::sus4(P::C),
+            Self::NextSongPage => ChordKey::sus4(P::D),
+            // Every page of songs takes the same chords, in order.
+            Self::SelectSong(i) => SONG_CHORDS[i % SONGS_PER_PAGE],
             _ => return None,
         })
     }
@@ -184,7 +194,7 @@ impl Control {
     }
 
     /// Every command without a parameter.
-    const PLAIN: [Self; 29] = [
+    const PLAIN: [Self; 31] = [
         Self::TogglePlay,
         Self::Restart,
         Self::SeekBack,
@@ -206,6 +216,8 @@ impl Control {
         Self::ToggleSettings,
         Self::PreviousSong,
         Self::NextSong,
+        Self::PreviousSongPage,
+        Self::NextSongPage,
         Self::Listen,
         Self::OpenMenu,
         Self::OpenPlayers,
@@ -241,7 +253,10 @@ impl Control {
     ];
 }
 
-/// Song buttons, in playlist order: minor chords. Only the pause panel
+/// How many songs the start screen lists at once: one per song chord.
+pub const SONGS_PER_PAGE: usize = SONG_CHORDS.len();
+
+/// Song buttons, in order on each page: minor chords. Only the pause panel
 /// (never on screen with the song list) uses minors too.
 const SONG_CHORDS: [ChordKey; 8] = [
     ChordKey::minor(PitchClass::C),

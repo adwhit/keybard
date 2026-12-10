@@ -44,6 +44,45 @@ fn parses_voice_timing_rests_and_chords() {
 }
 
 #[test]
+fn bars_are_measured_between_bar_lines() {
+    use keybard::song::bar_beats;
+    let beats = |text| {
+        bar_beats(text)
+            .unwrap()
+            .into_iter()
+            .map(|b| b.0)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        beats("!mf C4 D4/0.5 R/0.5 | C3+G3/4 | E4/1.5 F4/0.5 !p G4/2 |"),
+        vec![2.0, 4.0, 4.0]
+    );
+    // No closing bar line: the last bar still counts; dynamics alone don't.
+    assert_eq!(beats("C4/3 | D4/3"), vec![3.0, 3.0]);
+    assert_eq!(beats("C4/3 | !f"), vec![3.0]);
+    assert!(bar_beats("C4/x |").is_err());
+}
+
+#[test]
+fn every_builtin_bar_is_a_whole_bar() {
+    use clap::ValueEnum;
+    BuiltinSong::value_variants().iter().for_each(|b| {
+        b.load().unwrap_or_else(|e| panic!("{b:?}: {e}"));
+    });
+    // A wrong bar is refused, naming the song, hand and bar.
+    let tempo = Tempo::from_bpm(120.0, 4);
+    match keybard::builtin::check_bars("Test", Hand::Left, "C4/4 | D4/3 |", tempo) {
+        Err(Error::BarLength {
+            bar: 2,
+            beats,
+            hand: Hand::Left,
+            ..
+        }) => assert_eq!(beats, 3.0),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[test]
 fn voice_errors_name_the_token() {
     let tempo = Tempo::from_bpm(120.0, 4);
     match parse_voice("C4 Q4", Hand::Right, tempo) {
@@ -244,4 +283,77 @@ fn beats_crossed_in_a_step_are_reported_once_with_downbeats() {
         0,
         "none before the music"
     );
+}
+
+#[test]
+fn the_song_book_runs_from_easiest_to_hardest() {
+    use clap::ValueEnum;
+    use keybard::builtin::Difficulty;
+    let ranks: Vec<u8> = BuiltinSong::value_variants()
+        .iter()
+        .map(|b| b.difficulty().get())
+        .collect();
+    assert!(ranks.iter().all(|r| (1..=10).contains(r)));
+    assert!(ranks.is_sorted(), "{ranks:?}");
+    assert_eq!(ranks.first(), Some(&1), "something anyone can play");
+    assert!(
+        BuiltinSong::value_variants().len() >= 16,
+        "a book, not a pamphlet"
+    );
+    assert_eq!(Difficulty::new(0), None);
+    assert_eq!(Difficulty::new(11), None);
+    assert_eq!(Difficulty::new(3).unwrap().to_string(), "3/10");
+}
+
+#[test]
+fn full_arrangements_are_harder_and_play_triads() {
+    let pairs = [
+        (BuiltinSong::Twinkle, BuiltinSong::TwinkleFull),
+        (BuiltinSong::OdeToJoy, BuiltinSong::OdeToJoyFull),
+        (BuiltinSong::JingleBells, BuiltinSong::JingleBellsFull),
+    ];
+    pairs.into_iter().for_each(|(simple, full)| {
+        assert!(full.difficulty() > simple.difficulty(), "{full:?}");
+        let song = full.load().unwrap();
+        let simple = simple.load().unwrap();
+        assert!(
+            song.notes().len() > simple.notes().len() * 3 / 2,
+            "{full:?}"
+        );
+        // Somewhere three notes sound together in one hand.
+        let triad = song.notes().iter().any(|a| {
+            song.notes()
+                .iter()
+                .filter(|b| b.hand == a.hand && (b.start.0 - a.start.0).abs() < 1e-4)
+                .count()
+                >= 3
+        });
+        assert!(triad, "{full:?} has no triads");
+    });
+}
+
+#[test]
+fn hands_never_share_a_key_at_once() {
+    use clap::ValueEnum;
+    BuiltinSong::value_variants().iter().for_each(|b| {
+        let song = b.load().unwrap();
+        let notes = song.notes();
+        notes
+            .iter()
+            .filter(|n| n.hand == Hand::Right)
+            .for_each(|r| {
+                let clash = notes.iter().find(|l| {
+                    l.hand == Hand::Left
+                        && l.pitch == r.pitch
+                        && l.start.0 < r.end().0 - 1e-4
+                        && r.start.0 < l.end().0 - 1e-4
+                });
+                assert!(
+                    clash.is_none(),
+                    "{b:?}: both hands on {} at {:?}",
+                    r.pitch,
+                    r.start
+                );
+            });
+    });
 }

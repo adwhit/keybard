@@ -297,6 +297,27 @@ fn parse_event(token: &str) -> Result<VoiceEvent, Error> {
         .map(|chord| VoiceEvent::Chord(chord, beats))
 }
 
+/// How many beats each bar of a voice holds, bar lines (`|`) apart.
+/// Dynamics take no time; a bar with no notes or rests isn't counted.
+pub fn bar_beats(text: &str) -> Result<Vec<Beats>, Error> {
+    text.split('|')
+        .map(|bar| {
+            bar.split_whitespace()
+                .map(parse_event)
+                .try_fold(None, |total: Option<f32>, event| {
+                    Ok(match event? {
+                        VoiceEvent::Dynamic(_) => total,
+                        VoiceEvent::Rest(beats) | VoiceEvent::Chord(_, beats) => {
+                            Some(total.unwrap_or(0.0) + beats.0)
+                        }
+                    })
+                })
+        })
+        .filter_map(Result::transpose)
+        .map(|bar| bar.map(Beats))
+        .collect()
+}
+
 /// Parse a whitespace-separated voice like `C4 E4/0.5 C4+E4+G4/2 R/1 |`.
 ///
 /// Each token is `pitch[+pitch...][/beats]` or `R[/beats]`; beats default to 1.

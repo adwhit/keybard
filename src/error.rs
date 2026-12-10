@@ -17,6 +17,15 @@ pub enum Error {
     Midi(#[from] midly::Error),
     #[error("SMPTE-timecode MIDI files are not supported")]
     UnsupportedTiming,
+    #[error("{song}: bar {bar} of the {hand:?} hand has {beats} beats, not {wanted}")]
+    BarLength {
+        song: String,
+        hand: crate::song::Hand,
+        /// Counted from 1.
+        bar: usize,
+        beats: f32,
+        wanted: u8,
+    },
     #[error("song contains no notes")]
     EmptySong,
     #[error("`{0}` can't be a player name (1-20 letters, digits, spaces, - _ ')")]

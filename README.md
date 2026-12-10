@@ -148,10 +148,37 @@ screen, Play menu, F7 or `--mute-midi`) stops keybard doubling it. Only your
 MIDI notes go quiet: computer keys still sound, and so does everything
 keybard plays for you (the other hand, Listen mode, warm-ups, metronome).
 
-Built-in songs: `ode-to-joy`, `twinkle`, `scale`, `fur-elise` (the opening),
-`minuet` (Minuet in G, simplified) and `jingle-bells` (the chorus). Any Standard MIDI File
-works too: with two or more note tracks the first is the right hand, and with a
-single track the split is at middle C.
+The song book (built in, all public-domain tunes) runs from easiest to
+hardest, each with a rough difficulty out of ten:
+
+| Song | `--song` | Difficulty |
+| --- | --- | --- |
+| Mary Had a Little Lamb | `mary` | 1 |
+| Twinkle, Twinkle, Little Star | `twinkle` | 2 |
+| Ode to Joy | `ode-to-joy` | 2 |
+| Au Clair de la Lune | `au-clair-de-la-lune` | 2 |
+| London Bridge | `london-bridge` | 2 |
+| Frere Jacques | `frere-jacques` | 3 |
+| Row, Row, Row Your Boat (6/8) | `row-your-boat` | 3 |
+| C major scale, hands together | `scale` | 3 |
+| Jingle Bells (the chorus) | `jingle-bells` | 3 |
+| When the Saints Go Marching In | `saints` | 3 |
+| Amazing Grace (3/4) | `amazing-grace` | 4 |
+| Twinkle, Twinkle, full arrangement | `twinkle-full` | 4 |
+| Lullaby (Brahms) | `lullaby` | 5 |
+| Ode to Joy, full arrangement | `ode-to-joy-full` | 5 |
+| Jingle Bells, full arrangement | `jingle-bells-full` | 5 |
+| Minuet in G (Petzold), simplified | `minuet` | 6 |
+| Fur Elise (the opening) | `fur-elise` | 6 |
+
+The full arrangements put harmony under the tune (thirds, sixths and closing
+triads in the right hand), give the left hand a bass and chords or a rolling
+Alberti figure, and add little runs where the tune holds and an ending.
+Every bar of a built-in score must add up to the time signature, or it won't
+load (a slip in one bar would shift everything after it).
+
+Any Standard MIDI File works too: with two or more note tracks the first is
+the right hand, and with a single track the split is at middle C.
 
 Every day one song in the playlist is today's challenge (it rotates daily):
 get a B or better on it in Play mode and the results card says "DAILY
@@ -160,9 +187,12 @@ in the practice log, so replays the same day don't re-celebrate, and the start
 screen marks today's challenge "(done!)".
 
 PgUp/PgDn (or the Song menu) switch songs at any time, cycling through every
-built-in plus the MIDI file you opened. The start screen lists each one with
-your best grade and points for the hands chosen, playing with Wait on or off
-as it's set.
+built-in plus the MIDI file you opened. The start screen lists eight at a
+time, easiest first, each with its difficulty and your best grade and points
+for the hands chosen, playing with Wait on or off as it's set. **Easier** and
+**Harder** (Csus4 and Dsus4) turn the page; each page's songs take the same
+eight minor chords (Cm, Gm, Fm, ...), and the list opens on the page of the
+song you're on.
 
 ### Play, Listen and Wait
 
@@ -294,7 +324,12 @@ usual beginner editions: the C major scale in both hands (1 2 3 1 2 3 4 5 up,
 5 4 3 2 1 3 2 1 down), Twinkle's standard teaching fingering (thumb on middle
 C, ring finger on G, pinky reaching to A), Ode to Joy and Jingle Bells in C
 position, the Minuet in G and Für Elise as commonly printed, and left-hand
-fifths and octaves on 5 and 1. Where editions differ (the arpeggios and last
+fifths and octaves on 5 and 1. The newer beginner tunes stay in five-finger
+positions (Mary and the Saints never leave C position; London Bridge puts
+the thumb on D). Amazing Grace, the lullaby and the full arrangements have
+no settled teaching fingering: theirs started from the optimiser's and was
+checked by hand, keeping five-finger positions and moving the hand on long
+notes. Where editions differ (the arpeggios and last
 bar of the Für Elise excerpt, the low G in Ode to Joy's middle section, the
 Minuet's closing bar) one common choice is written in. The optimiser fingers
 MIDI files and anything a score leaves unmarked.
@@ -473,6 +508,7 @@ Layout:
 
 - `src/music.rs`: pitches, pitch classes, clefs, staff positions
 - `src/song.rs`: song model and the small text notation used by `src/builtin.rs`
+- `src/builtin.rs`: the song book (difficulty, bar checks); `src/builtin/scores.rs`: the scores
 - `src/midi_port.rs`: choosing a MIDI input port
 - `src/midi_file.rs`: `.mid` loading with tempo maps
 - `src/performance.rs`: game rules (time advance per mode, timing grades, combo)

@@ -5,7 +5,7 @@
 use bevy::prelude::*;
 use tracing::info;
 
-use super::controls::{Control, ControlButton};
+use super::controls::{Control, ControlButton, SONGS_PER_PAGE};
 use super::input::HeldKeys;
 use super::players::Profile;
 use super::practice::Practice;
@@ -47,6 +47,19 @@ pub struct StartScreen;
 #[derive(Component, Debug)]
 struct SongRows;
 
+/// Which page of the song list is showing, from 0. Songs run easiest
+/// first, so later pages are harder.
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SongPage(pub usize);
+
+/// "Page 1 of 3", between the page buttons.
+#[derive(Component, Debug)]
+struct PageLabel;
+
+/// The page buttons and their label, hidden when every song fits.
+#[derive(Component, Debug)]
+struct Pager;
+
 /// The best-score label on a song's button.
 #[derive(Component, Debug)]
 struct SongBest(usize);
@@ -69,8 +82,9 @@ struct ChordReadout;
 pub fn plugin(screen: Screen) -> impl Fn(&mut App) {
     move |app: &mut App| {
         app.insert_resource(screen)
+            .init_resource::<SongPage>()
             .add_systems(Startup, (spawn_screen, fill_settings_slot).chain())
-            .add_systems(Update, navigate.in_set(Phase::Input))
+            .add_systems(Update, (navigate, turn_page).in_set(Phase::Input))
             .add_systems(
                 Update,
                 hold_on_menu
@@ -81,7 +95,9 @@ pub fn plugin(screen: Screen) -> impl Fn(&mut App) {
             .add_systems(
                 Update,
                 (
-                    fill_song_rows.run_if(resource_changed::<Titles>),
+                    fill_song_rows
+                        .run_if(resource_changed::<Titles>.or_eager(resource_changed::<SongPage>)),
+                    show_pager,
                     refresh,
                     show_held,
                 )
@@ -220,7 +236,35 @@ fn spawn_screen(mut commands: Commands) {
                             ..default()
                         },
                         children![
-                            heading("Songs · your best"),
+                            (
+                                Node {
+                                    flex_direction: FlexDirection::Row,
+                                    align_items: AlignItems::End,
+                                    column_gap: Val::Px(8.0),
+                                    ..default()
+                                },
+                                children![
+                                    heading("Songs, easiest first · difficulty · your best"),
+                                    (Node {
+                                        flex_grow: 1.0,
+                                        ..default()
+                                    }),
+                                    (
+                                        Pager,
+                                        Node {
+                                            flex_direction: FlexDirection::Row,
+                                            align_items: AlignItems::Center,
+                                            column_gap: Val::Px(8.0),
+                                            ..default()
+                                        },
+                                        children![
+                                            button(Control::PreviousSongPage, "Easier", 13.0),
+                                            (PageLabel, label_text("", 13.0)),
+                                            button(Control::NextSongPage, "Harder", 13.0),
+                                        ],
+                                    ),
+                                ],
+                            ),
                             (
                                 SongRows,
                                 Node {
@@ -276,27 +320,108 @@ fn fill_settings_slot(mut commands: Commands, slot: Single<Entity, With<Settings
     });
 }
 
-/// One button per song, rebuilt when the titles are (re)loaded.
+fn page_count(songs: usize) -> usize {
+    songs.div_ceil(SONGS_PER_PAGE).max(1)
+}
+
+/// The page buttons turn the page; stepping to a song (PgUp/PgDn, the menu
+/// bar) turns to its page.
+fn turn_page(
+    mut controls: MessageReader<Control>,
+    playlist: Res<Playlist>,
+    mut page: ResMut<SongPage>,
+) {
+    let last = page_count(playlist.entries().len()) - 1;
+    let turned = controls.read().fold(page.0, |at, control| match control {
+        Control::PreviousSongPage => at.saturating_sub(1),
+        Control::NextSongPage => (at + 1).min(last),
+        _ => at,
+    });
+    let wanted = if playlist.is_changed() {
+        playlist.current() / SONGS_PER_PAGE
+    } else {
+        turned
+    };
+    page.set_if_neq(SongPage(wanted.min(last)));
+}
+
+fn show_pager(
+    playlist: Res<Playlist>,
+    page: Res<SongPage>,
+    mut pager: Single<&mut Visibility, With<Pager>>,
+    mut label: Single<&mut Text, With<PageLabel>>,
+    mut buttons: Query<(&ControlButton, &mut Visibility), Without<Pager>>,
+) {
+    let pages = page_count(playlist.entries().len());
+    pager.set_if_neq(if pages > 1 {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    });
+    let wanted = format!("{} of {pages}", page.0 + 1);
+    if label.0 != wanted {
+        label.0 = wanted;
+    }
+    buttons.iter_mut().for_each(|(button, mut visibility)| {
+        let shown = match button.0 {
+            Control::PreviousSongPage => page.0 > 0,
+            Control::NextSongPage => page.0 + 1 < pages,
+            _ => return,
+        };
+        visibility.set_if_neq(if shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    });
+}
+
+/// One button per song on the page, rebuilt when the titles are
+/// (re)loaded or the page turns.
 fn fill_song_rows(
     mut commands: Commands,
     rows: Single<Entity, With<SongRows>>,
     titles: Res<Titles>,
+    playlist: Res<Playlist>,
+    page: Res<SongPage>,
 ) {
     let rows = *rows;
     commands.entity(rows).despawn_children();
-    titles.0.iter().enumerate().for_each(|(i, title)| {
+    let first = page.0 * SONGS_PER_PAGE;
+    let on_page = titles.0.iter().enumerate().skip(first).take(SONGS_PER_PAGE);
+    on_page.for_each(|(i, title)| {
+        let difficulty = playlist
+            .entries()
+            .get(i)
+            .and_then(|source| source.difficulty())
+            .map(|d| d.to_string())
+            .unwrap_or_default();
         let row = commands
             .spawn(button(Control::SelectSong(i), title.clone(), 15.0))
             // Wider than a plain button, title left and best right.
             .insert(Node {
                 width: Val::Px(600.0),
-                padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(4.0)),
                 border: UiRect::all(Val::Px(1.0)),
                 justify_content: JustifyContent::SpaceBetween,
                 border_radius: super::widgets::button_radius(),
                 ..default()
             })
-            .with_child((SongBest(i), label_text("", 14.0)))
+            .with_child((
+                Node {
+                    flex_direction: FlexDirection::Row,
+                    column_gap: Val::Px(14.0),
+                    ..default()
+                },
+                children![
+                    (
+                        Text::new(difficulty),
+                        super::fonts::numbers(13.0),
+                        TextColor(palette::HUD_DIM),
+                    ),
+                    (SongBest(i), label_text("", 14.0)),
+                ],
+            ))
             .id();
         commands.entity(rows).add_child(row);
     });

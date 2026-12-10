@@ -15,7 +15,7 @@ use super::results::LastResult;
 use super::section::SectionLoop;
 use super::transport::Transport;
 use super::{ActiveSong, Judge, Keys, Phase};
-use crate::builtin::BuiltinSong;
+use crate::builtin::{BuiltinSong, Difficulty};
 use crate::error::Error;
 use crate::layout::KeyRange;
 use crate::midi_file;
@@ -34,6 +34,14 @@ impl SongSource {
         match self {
             Self::Builtin(b) => b.load(),
             Self::File(path) => midi_file::load(path),
+        }
+    }
+
+    /// How hard the song book rates it; a file of your own isn't rated.
+    pub fn difficulty(&self) -> Option<Difficulty> {
+        match self {
+            Self::Builtin(b) => Some(b.difficulty()),
+            Self::File(_) => None,
         }
     }
 }
