@@ -1,5 +1,6 @@
-//! Triads: as shortcuts that "press" a button when played (in any octave,
-//! root at the bottom), and as pages of the chord book (in any inversion).
+//! Triads: as shortcuts that "press" a button when played (simply: root
+//! position, within an octave, in any octave), and as pages of the chord
+//! book (in any inversion or voicing).
 //!
 //! The book holds only major and minor triads, so the book's own buttons
 //! use sus4 and diminished chords: playing a page (or a flash card) can
@@ -171,25 +172,30 @@ impl ChordKey {
     }
 
     /// Whether the held notes are on the way to pressing this chord: its
-    /// root is the lowest held note and every held note belongs to it.
+    /// root is the lowest held note, every held note belongs to it, and
+    /// they're all within an octave of the root.
     /// Holding C hints at C, Cm and Csus4; adding E above narrows that to C.
     pub fn is_hinted_by(self, held: &[MidiNote]) -> bool {
         let tones = self.pitch_classes();
-        self.root_is_lowest(held) && held.iter().all(|n| tones.contains(&n.pitch_class()))
+        self.is_simple(held) && held.iter().all(|n| tones.contains(&n.pitch_class()))
     }
 
     /// Whether the held notes press this chord's button: exactly its notes,
-    /// with the root at the bottom.
-    /// Inversions don't count: a fumbled C major (C E A) is Am's notes,
-    /// and shouldn't press Am's button.
+    /// played simply: the root at the bottom and the rest within the octave
+    /// above it, each once (C4 E4 G4, or the same in any octave).
+    /// Inversions don't count (a fumbled C major, C E A, is Am's notes and
+    /// shouldn't press Am's button), nor do spread or doubled voicings.
     pub fn presses(self, held: &[MidiNote]) -> bool {
-        self.matches(held) && self.root_is_lowest(held)
+        self.matches(held) && self.is_simple(held)
     }
 
-    fn root_is_lowest(self, held: &[MidiNote]) -> bool {
-        held.iter()
-            .min()
-            .is_some_and(|n| n.pitch_class() == self.root)
+    /// The root is the lowest note, and nothing reaches its octave. (Under
+    /// an octave, no pitch class can repeat.)
+    fn is_simple(self, held: &[MidiNote]) -> bool {
+        held.iter().min().is_some_and(|lowest| {
+            lowest.pitch_class() == self.root
+                && held.iter().all(|n| n.value() < lowest.value() + 12)
+        })
     }
 
     /// Whether the held notes are exactly this chord: each of its pitch

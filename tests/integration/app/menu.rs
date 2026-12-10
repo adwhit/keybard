@@ -253,7 +253,10 @@ fn playing_a_chord_presses_its_button() {
     // An inverted C major does nothing: C has to be at the bottom.
     play_chord(&mut h, &[55, 60, 64]);
     assert_eq!(screen(&mut h), Screen::Menu);
-    play_chord(&mut h, &[48, 64, 67]);
+    // Nor does a spread one.
+    play_chord(&mut h, &[48, 64, 79]);
+    assert_eq!(screen(&mut h), Screen::Menu);
+    play_chord(&mut h, &[48, 52, 55]);
     assert_eq!(screen(&mut h), Screen::Song);
     assert_eq!(h.transport().state, PlayState::Playing);
 }

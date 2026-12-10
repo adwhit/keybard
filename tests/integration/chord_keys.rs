@@ -42,6 +42,10 @@ fn holding_a_root_hints_at_the_chords_built_on_it() {
         c.is_hinted_by(&notes(&[48, 52])),
         "C below E is on the way to C"
     );
+    // A note an octave or more above the root is heading somewhere the
+    // buttons don't go.
+    assert!(!c.is_hinted_by(&notes(&[48, 64])));
+    assert!(!c.is_hinted_by(&notes(&[60, 72])));
     // The whole chord hints it too.
     assert!(c.is_hinted_by(&notes(&[60, 64, 67])));
     assert!(
@@ -51,12 +55,18 @@ fn holding_a_root_hints_at_the_chords_built_on_it() {
 }
 
 #[test]
-fn buttons_take_only_root_position() {
+fn buttons_take_only_simple_root_position_chords() {
     let c = ChordKey::major(PitchClass::C);
     let am = ChordKey::minor(PitchClass::A);
     assert!(c.presses(&notes(&[60, 64, 67])));
-    assert!(c.presses(&notes(&[48, 60, 64, 67, 72])), "doubled roots");
-    assert!(c.presses(&notes(&[48, 64, 67])), "an open voicing");
+    assert!(c.presses(&notes(&[48, 52, 55])), "any octave");
+    assert!(!c.presses(&notes(&[48, 64, 79])), "spread over octaves");
+    assert!(!c.presses(&notes(&[48, 64, 67])), "an open voicing");
+    assert!(!c.presses(&notes(&[60, 64, 67, 72])), "a doubled root");
+    assert!(
+        !c.presses(&notes(&[48, 60, 64, 67])),
+        "a root an octave down"
+    );
     assert!(!c.presses(&notes(&[64, 67, 72])), "first inversion");
     assert!(!c.presses(&notes(&[55, 60, 64])), "second inversion");
     // A fumbled C major (A for G) is Am's notes, but not with A at the bottom.
