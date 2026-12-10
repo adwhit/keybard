@@ -50,6 +50,28 @@ pub mod staff {
     pub const PLAYHEAD_X: f32 = super::LEFT + 150.0;
     pub const PIXELS_PER_SECOND: f32 = 130.0;
 
+    /// Where the notation panel sits. Everything above is laid out for the
+    /// top; the middle is the same, moved down by [`Placement::drop`].
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Placement {
+        /// Above the falling bars.
+        Top,
+        /// The middle of the screen: sight-reading, with no bars to follow.
+        Middle,
+    }
+
+    impl Placement {
+        /// How far below the top the panel sits (negative is down).
+        pub const fn drop(self) -> f32 {
+            match self {
+                Self::Top => 0.0,
+                // The grand staff's middle (y 270 at the top) to about the
+                // screen's middle, leaving the top for the HUD.
+                Self::Middle => -250.0,
+            }
+        }
+    }
+
     pub fn bottom_line(clef: Clef) -> f32 {
         match clef {
             Clef::Treble => TREBLE_BOTTOM_LINE,

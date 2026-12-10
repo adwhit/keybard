@@ -318,7 +318,10 @@ every bar colour.
 
 F6 (or `--sight-reading`) hides the falling bars and every keyboard cue (hand
 colours and finger digits on keys), so you play from the staff
-alone. Your own presses, hits and misses still show.
+alone. The staff moves from the top to the middle of the screen, with the
+progress strip under it; the song and score cards move up to the top, and the
+combo and timing readouts sit between the staff and the keys. Your own
+presses, hits and misses still show.
 
 ### Practising one hand
 

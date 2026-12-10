@@ -7,6 +7,7 @@ use tracing::info;
 use super::controls::Control;
 use super::effects::{Emphasis, popup};
 use super::menu::Screen;
+use super::notation::PanelRoot;
 use super::results::LastResult;
 use super::transport::{PlayState, Transport, advance, controls};
 use super::{ActiveSong, Judge, Phase, palette};
@@ -271,9 +272,11 @@ fn wrap(
 
 const STRIP_Z: f32 = 6.15;
 
-fn spawn_highlight(mut commands: Commands) {
+/// On the progress strip, so it moves with the notation panel.
+fn spawn_highlight(mut commands: Commands, root: Res<PanelRoot>) {
     commands.spawn((
         LoopHighlight,
+        root.holds(),
         Sprite::from_color(palette::LOOP_REGION, Vec2::new(1.0, 5.0)),
         Anchor::TOP_LEFT,
         Transform::from_xyz(layout::LEFT, layout::NOTATION_BOTTOM, STRIP_Z),

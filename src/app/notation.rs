@@ -1,5 +1,11 @@
-//! Scrolling grand-staff notation at the top of the screen. Notes scroll from
-//! right to left and are "played" as they cross the playhead.
+//! Scrolling grand-staff notation at the top of the screen (the middle when
+//! sight-reading). Notes scroll from right to left and are "played" as they
+//! cross the playhead.
+//!
+//! Everything on the notation panel is laid out for the top
+//! ([`staff`]'s coordinates): its entities hang off a [`PanelRoot`] that
+//! moves to wherever the panel is placed, and the lines drawn each frame are
+//! moved by the same amount.
 
 mod glyphs;
 
@@ -7,6 +13,7 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 
+use super::falling::View;
 use super::section::SectionLoop;
 use super::songs::{SongLoad, SongScoped};
 use super::transport::Transport;
@@ -28,6 +35,19 @@ struct ClefGizmos;
 
 #[derive(Component, Debug, Clone, Copy)]
 pub struct NoteHead(pub NoteId);
+
+/// The entity the notation panel's sprites, meshes and text hang off: the
+/// paper, clefs, notes, symbols and the progress strip. Moving it moves the
+/// whole panel.
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct PanelRoot(pub Entity);
+
+impl PanelRoot {
+    /// Put an entity on the panel (in [`staff`]'s top-of-screen coordinates).
+    pub fn holds(self) -> ChildOf {
+        ChildOf(self.0)
+    }
+}
 
 /// A clef drawn at the start of its staff.
 #[derive(Component, Debug, Clone, Copy)]
@@ -144,7 +164,13 @@ const SHARP_OFFSET: f32 = 16.0;
 const KEY_SIGNATURE_X: f32 = 52.0;
 
 pub fn plugin(app: &mut App) {
-    app.init_gizmo_group::<NotationGizmos>()
+    let root = app
+        .world_mut()
+        .spawn((Transform::default(), Visibility::default()))
+        .id();
+    app.insert_resource(PanelRoot(root))
+        .add_systems(Update, place_panel.in_set(Phase::Present))
+        .init_gizmo_group::<NotationGizmos>()
         .init_gizmo_group::<ClefGizmos>()
         .add_systems(
             Startup,
@@ -176,6 +202,17 @@ pub fn plugin(app: &mut App) {
             )
                 .in_set(Phase::Present),
         );
+}
+
+/// Move the panel to where the view wants it.
+fn place_panel(view: Res<View>, root: Res<PanelRoot>, mut transforms: Query<&mut Transform>) {
+    let Ok(mut transform) = transforms.get_mut(root.0) else {
+        return;
+    };
+    let wanted = view.placement().drop();
+    if transform.translation.y != wanted {
+        transform.translation.y = wanted;
+    }
 }
 
 fn configure_gizmos(mut store: ResMut<GizmoConfigStore>) {
@@ -253,10 +290,12 @@ fn spawn_clefs(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     materials: Res<HeadMaterials>,
+    root: Res<PanelRoot>,
 ) {
     Clef::ALL.into_iter().for_each(|clef| {
         commands.spawn((
             ClefGlyph(clef),
+            root.holds(),
             Mesh2d(meshes.add(outline_mesh(&glyph::clef(clef)))),
             MeshMaterial2d(materials.ink.clone()),
             Transform::from_xyz(staff::LEFT_EDGE + CLEF_X, staff::bottom_line(clef), HEAD_Z)
@@ -270,12 +309,14 @@ fn spawn_heads(
     meshes: Res<HeadMeshes>,
     materials: Res<HeadMaterials>,
     song: Res<ActiveSong>,
+    root: Res<PanelRoot>,
 ) {
     let song = &song.0;
     song.iter().for_each(|(id, note)| {
         let mut head = commands.spawn((
             SongScoped,
             NoteHead(id),
+            root.holds(),
             Mesh2d(meshes.head.clone()),
             MeshMaterial2d(materials.ink.clone()),
             Transform::from_xyz(0.0, 0.0, HEAD_Z).with_rotation(Quat::from_rotation_z(HEAD_TILT)),
@@ -371,11 +412,13 @@ fn draw_staves(
     mut gizmos: Gizmos<NotationGizmos>,
     transport: Res<Transport>,
     song: Res<ActiveSong>,
+    view: Res<View>,
 ) {
+    let drop = view.placement().drop();
     let right = layout::RIGHT - 10.0;
     Clef::ALL.into_iter().for_each(|clef| {
         (0..5).map(|i| StaffPosition(i * 2)).for_each(|p| {
-            let y = staff::y(clef, p);
+            let y = staff::y(clef, p) + drop;
             gizmos.line_2d(
                 Vec2::new(staff::LEFT_EDGE, y),
                 Vec2::new(right, y),
@@ -386,13 +429,13 @@ fn draw_staves(
             &mut gizmos,
             song.0.key(),
             clef,
-            staff::LEFT_EDGE + KEY_SIGNATURE_X,
+            Vec2::new(staff::LEFT_EDGE + KEY_SIGNATURE_X, drop),
             palette::INK,
         );
     });
 
-    let top = staff::y(Clef::Treble, StaffPosition::TOP_LINE);
-    let bottom = staff::y(Clef::Bass, StaffPosition::BOTTOM_LINE);
+    let top = staff::y(Clef::Treble, StaffPosition::TOP_LINE) + drop;
+    let bottom = staff::y(Clef::Bass, StaffPosition::BOTTOM_LINE) + drop;
     // System barline joining the two staves.
     gizmos.line_2d(
         Vec2::new(staff::LEFT_EDGE, bottom),
@@ -414,8 +457,8 @@ fn draw_staves(
         .for_each(|x| {
             [Clef::Treble, Clef::Bass].into_iter().for_each(|clef| {
                 gizmos.line_2d(
-                    Vec2::new(x, staff::y(clef, StaffPosition::BOTTOM_LINE)),
-                    Vec2::new(x, staff::y(clef, StaffPosition::TOP_LINE)),
+                    Vec2::new(x, staff::y(clef, StaffPosition::BOTTOM_LINE) + drop),
+                    Vec2::new(x, staff::y(clef, StaffPosition::TOP_LINE) + drop),
                     palette::STAFF_LINE,
                 );
             });
@@ -439,13 +482,14 @@ fn find_rests(song: Res<ActiveSong>, mut found: ResMut<SongRests>) {
         .collect();
 }
 
-fn spawn_chords(mut commands: Commands, song: Res<ActiveSong>) {
+fn spawn_chords(mut commands: Commands, song: Res<ActiveSong>, root: Res<PanelRoot>) {
     let symbols = progression(&song.0)
         .into_iter()
         .map(|(at, symbol)| {
             (
                 SongScoped,
                 ChordSymbol { at },
+                root.holds(),
                 Text2d::new(symbol),
                 TextFont {
                     font_size: FontSize::Px(17.0),
@@ -461,13 +505,14 @@ fn spawn_chords(mut commands: Commands, song: Res<ActiveSong>) {
     commands.spawn_batch(symbols);
 }
 
-fn spawn_dynamics(mut commands: Commands, song: Res<ActiveSong>) {
+fn spawn_dynamics(mut commands: Commands, song: Res<ActiveSong>, root: Res<PanelRoot>) {
     let marks = markings(&song.0)
         .into_iter()
         .map(|(at, level)| {
             (
                 SongScoped,
                 DynamicMark { at },
+                root.holds(),
                 Text2d::new(level.label()),
                 TextFont {
                     font_size: FontSize::Px(15.0),
@@ -559,7 +604,9 @@ fn draw_beams(
     transport: Res<Transport>,
     song: Res<ActiveSong>,
     found: Res<SongBeams>,
+    view: Res<View>,
 ) {
+    let drop = view.placement().drop();
     let song = &song.0;
     let now = transport.time;
     found.groups.iter().for_each(|group| {
@@ -573,7 +620,7 @@ fn draw_beams(
             let note = song.note(*id);
             let x = staff::x(note.start - now);
             let stem_x = x + dir * (HEAD_HALF_SIZE.x - 0.8);
-            let y = staff::y(group.clef, head_position(song, note).1);
+            let y = staff::y(group.clef, head_position(song, note).1) + drop;
             match events.last_mut() {
                 Some(last) if (last.0 - stem_x).abs() < 0.5 => {
                     // Chords: the stem starts from the far head.
@@ -631,7 +678,13 @@ fn draw_beams(
     });
 }
 
-fn draw_rests(mut gizmos: Gizmos<ClefGizmos>, transport: Res<Transport>, found: Res<SongRests>) {
+fn draw_rests(
+    mut gizmos: Gizmos<ClefGizmos>,
+    transport: Res<Transport>,
+    found: Res<SongRests>,
+    view: Res<View>,
+) {
+    let drop = view.placement().drop();
     let now = transport.time;
     found.0.iter().for_each(|(clef, rest)| {
         // Whole-bar rests sit in the middle of their bar; others where they start.
@@ -645,7 +698,7 @@ fn draw_rests(mut gizmos: Gizmos<ClefGizmos>, transport: Res<Transport>, found: 
                 &mut gizmos,
                 rest.shape,
                 x,
-                staff::bottom_line(*clef),
+                staff::bottom_line(*clef) + drop,
                 palette::INK,
             );
         }
@@ -658,7 +711,9 @@ fn draw_note_marks(
     transport: Res<Transport>,
     song: Res<ActiveSong>,
     beams: Res<SongBeams>,
+    view: Res<View>,
 ) {
+    let drop = view.placement().drop();
     let now = transport.time;
     let (from, to) = visible_window(now);
     let song = &song.0;
@@ -672,11 +727,11 @@ fn draw_note_marks(
             let id = NoteId(first + offset);
             let x = staff::x(note.start - now);
             let (clef, position) = head_position(song, note);
-            let y = staff::y(clef, position);
+            let y = staff::y(clef, position) + drop;
             let shape = shape_of(song, note);
 
             position.ledger_lines().into_iter().for_each(|ledger| {
-                let ly = staff::y(clef, ledger);
+                let ly = staff::y(clef, ledger) + drop;
                 gizmos.line_2d(
                     Vec2::new(x - LEDGER_HALF_WIDTH, ly),
                     Vec2::new(x + LEDGER_HALF_WIDTH, ly),

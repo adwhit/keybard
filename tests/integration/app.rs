@@ -330,3 +330,4 @@ mod practice;
 mod results;
 mod scoring;
 mod settings;
+mod sight_reading;

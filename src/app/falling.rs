@@ -4,12 +4,14 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use super::controls::Control;
+use super::notation::PanelRoot;
 use super::section::SectionLoop;
 use super::songs::{SongLoad, SongScoped};
 use super::textures::Textures;
 use super::transport::Transport;
 use super::{ActiveSong, Judge, Keys, Phase, palette};
 use crate::layout;
+use crate::layout::staff::Placement;
 use crate::music::{KeyColor, PitchClass};
 use crate::performance::NoteStatus;
 use crate::song::{NoteId, Seconds};
@@ -52,8 +54,19 @@ pub struct BarFinger;
 pub enum View {
     #[default]
     Bars,
-    /// Bars and keyboard cues hidden: play from the notation.
+    /// Bars and keyboard cues hidden: play from the notation, brought to
+    /// the middle of the screen.
     SightReading,
+}
+
+impl View {
+    /// Where the notation panel goes.
+    pub fn placement(self) -> Placement {
+        match self {
+            Self::Bars => Placement::Top,
+            Self::SightReading => Placement::Middle,
+        }
+    }
 }
 
 /// What the bars are labelled with (F1 cycles); saved with the settings.
@@ -140,9 +153,11 @@ pub fn plugin(app: &mut App) {
         );
 }
 
-fn spawn_backdrop(mut commands: Commands, textures: Res<Textures>) {
+fn spawn_backdrop(mut commands: Commands, textures: Res<Textures>, root: Res<PanelRoot>) {
     let fall_height = layout::NOTATION_BOTTOM - layout::HIT_LINE;
+    // The notation panel's paper.
     commands.spawn((
+        root.holds(),
         Sprite::from_color(
             palette::PAPER,
             Vec2::new(layout::CANVAS_WIDTH, layout::TOP - layout::NOTATION_BOTTOM),
@@ -390,7 +405,16 @@ fn ink_bar_text(
 }
 
 /// A faint horizontal line on each bar line of the music.
-fn draw_bar_lines(mut gizmos: Gizmos, transport: Res<Transport>, song: Res<ActiveSong>) {
+fn draw_bar_lines(
+    mut gizmos: Gizmos,
+    transport: Res<Transport>,
+    song: Res<ActiveSong>,
+    view: Res<View>,
+) {
+    // No bars to measure, and they'd cross the staff in the middle.
+    if *view == View::SightReading {
+        return;
+    }
     let bar = song.0.tempo.bar_length();
     let now = transport.time;
     let first = (now.0 / bar.0).ceil().max(0.0) as u32;

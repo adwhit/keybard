@@ -149,7 +149,8 @@ pub fn draw_key_signature<C: GizmoConfigGroup>(
     gizmos: &mut Gizmos<C>,
     key: KeySignature,
     clef: Clef,
-    x: f32,
+    // Left edge, and how far the panel is moved down.
+    at: Vec2,
     color: Color,
 ) {
     let sharp = key.accidentals() > 0;
@@ -162,7 +163,10 @@ pub fn draw_key_signature<C: GizmoConfigGroup>(
         .enumerate()
         .for_each(|(i, letter)| {
             let position = StaffPosition(signature_position(letter, sharp) + offset);
-            let center = Vec2::new(x + i as f32 * SIGNATURE_SPACING, staff::y(clef, position));
+            let center = Vec2::new(
+                at.x + i as f32 * SIGNATURE_SPACING,
+                staff::y(clef, position) + at.y,
+            );
             let accidental = if sharp {
                 Accidental::Sharp
             } else {

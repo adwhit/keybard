@@ -7,6 +7,7 @@ use bevy::sprite::Anchor;
 use super::effects::{Emphasis, popup};
 use super::falling::View;
 use super::input::{MidiEcho, MidiStatus};
+use super::notation::PanelRoot;
 use super::practice::Practice;
 use super::results::Bests;
 use super::section::SectionLoop;
@@ -15,6 +16,7 @@ use super::transport::{Metronome, PlayState, Transport};
 use super::widgets::capitalise;
 use super::{ActiveSong, Feedback, Judge, Phase, fonts, palette};
 use crate::layout;
+use crate::layout::staff::Placement;
 use crate::performance::{Judgement, Timing};
 use crate::records::{self, Best, Chase, RecordKey};
 
@@ -80,8 +82,27 @@ const STRIP_Z: f32 = 6.0;
 const COMBO_Z: f32 = 0.5;
 /// Combos shorter than this aren't worth shouting about.
 const MIN_SHOWN_COMBO: u32 = 3;
-/// Where the HUD cards sit: just under the notation.
-const CARD_TOP: Val = Val::Percent(31.5);
+/// Where the HUD cards sit: just under the notation at the top, or at the
+/// very top when the notation is in the middle.
+fn card_top(placement: Placement) -> Val {
+    match placement {
+        Placement::Top => Val::Percent(31.5),
+        Placement::Middle => Val::Percent(1.5),
+    }
+}
+
+/// Where the combo count and the timing readout sit: in the falling area,
+/// or between the staff and the keys when the staff is in the middle.
+fn readout_y(placement: Placement) -> (f32, f32) {
+    match placement {
+        Placement::Top => (70.0, 18.0),
+        Placement::Middle => (-140.0, -185.0),
+    }
+}
+
+/// The two cards: song info on the left, the score on the right.
+#[derive(Component)]
+struct HudCard;
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Display>()
@@ -98,6 +119,7 @@ pub fn plugin(app: &mut App) {
                 update_strip,
                 tick_strip,
                 show_help,
+                make_way,
             )
                 .in_set(Phase::Present),
         );
@@ -122,11 +144,14 @@ fn line(marker: impl Component, font: TextFont, color: Color) -> impl Bundle {
 }
 
 fn spawn_hud(mut commands: Commands) {
+    let top = card_top(Placement::Top);
+    let (combo_y, timing_y) = readout_y(Placement::Top);
     commands.spawn((
+        HudCard,
         card(Node {
             position_type: PositionType::Absolute,
             left: Val::Px(10.0),
-            top: CARD_TOP,
+            top,
             max_width: Val::Percent(46.0),
             ..default()
         }),
@@ -153,10 +178,11 @@ fn spawn_hud(mut commands: Commands) {
     ));
     commands.spawn((
         ScoreCard,
+        HudCard,
         card(Node {
             position_type: PositionType::Absolute,
             right: Val::Px(10.0),
-            top: CARD_TOP,
+            top,
             align_items: AlignItems::End,
             min_width: Val::Px(170.0),
             ..default()
@@ -208,19 +234,22 @@ fn spawn_hud(mut commands: Commands) {
         Text2d::new(""),
         fonts::numbers(34.0),
         TextColor(palette::HUD_TEXT.with_alpha(0.0)),
-        Transform::from_xyz(0.0, 70.0, COMBO_Z),
+        Transform::from_xyz(0.0, combo_y, COMBO_Z),
     ));
     commands.spawn((
         TimingText,
         Text2d::new(""),
         fonts::regular(14.0),
         TextColor(palette::HUD_DIM),
-        Transform::from_xyz(0.0, 18.0, COMBO_Z),
+        Transform::from_xyz(0.0, timing_y, COMBO_Z),
     ));
 }
 
-fn spawn_strip(mut commands: Commands) {
+/// The progress strip runs along the bottom of the notation panel, and
+/// moves with it.
+fn spawn_strip(mut commands: Commands, root: Res<PanelRoot>) {
     commands.spawn((
+        root.holds(),
         Sprite::from_color(
             palette::PROGRESS_TRACK,
             Vec2::new(layout::CANVAS_WIDTH, STRIP_HEIGHT),
@@ -230,6 +259,7 @@ fn spawn_strip(mut commands: Commands) {
     ));
     commands.spawn((
         ProgressFill,
+        root.holds(),
         Sprite::from_color(
             palette::PROGRESS_FILL.with_alpha(0.45),
             Vec2::new(1.0, STRIP_HEIGHT),
@@ -540,6 +570,7 @@ fn tick_strip(
     song: Res<ActiveSong>,
     mut ticks: Query<Entity, With<ProgressTick>>,
     transport: Res<Transport>,
+    root: Res<PanelRoot>,
 ) {
     // Restarting clears the history.
     if transport.is_changed() && transport.time.0 < 0.0 {
@@ -556,11 +587,35 @@ fn tick_strip(
         commands.spawn((
             SongScoped,
             ProgressTick,
+            root.holds(),
             Sprite::from_color(color, Vec2::new(2.0, STRIP_HEIGHT)),
             Anchor::TOP_CENTER,
             Transform::from_xyz(x, layout::NOTATION_BOTTOM, STRIP_Z + 0.2),
         ));
     });
+}
+
+/// Keep the cards and readouts off the staff, wherever it is.
+fn make_way(
+    view: Res<View>,
+    mut cards: Query<&mut Node, With<HudCard>>,
+    mut combo: Single<&mut Transform, (With<ComboText>, Without<TimingText>)>,
+    mut timing: Single<&mut Transform, (With<TimingText>, Without<ComboText>)>,
+) {
+    let placement = view.placement();
+    let top = card_top(placement);
+    cards.iter_mut().for_each(|mut node| {
+        if node.top != top {
+            node.top = top;
+        }
+    });
+    let (combo_y, timing_y) = readout_y(placement);
+    if combo.translation.y != combo_y {
+        combo.translation.y = combo_y;
+    }
+    if timing.translation.y != timing_y {
+        timing.translation.y = timing_y;
+    }
 }
 
 fn show_help(mut help: Single<&mut Visibility, With<HelpText>>, transport: Res<Transport>) {
