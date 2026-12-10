@@ -129,11 +129,15 @@ fn computer_keys_have_no_touch_to_judge() {
 }
 
 #[test]
-fn hits_spawn_particles_popups_and_progress_ticks() {
+fn hits_flash_label_and_tick_without_sparkles() {
     let mut h = Harness::new(song(), PlayMode::Play);
     h.run_until(-0.01);
     h.midi(60, KeyEdge::Down);
-    assert!(h.count::<Particle>() > 10, "a perfect hit bursts");
+    assert_eq!(
+        h.count::<Particle>(),
+        0,
+        "no sparkles, even for a perfect hit"
+    );
     assert!(h.count::<KeyFlash>() >= 1);
     assert_eq!(h.count::<Popup>(), 1);
     assert!(h.texts().contains(&"PERFECT".to_owned()));
@@ -482,13 +486,15 @@ fn f5_shows_the_achievement_gallery() {
 }
 
 #[test]
-fn wrong_notes_suggest_the_right_one() {
+fn wrong_notes_just_say_wrong() {
     let mut h = Harness::new(song(), PlayMode::Play);
     h.run_until(0.95);
     h.midi(62, KeyEdge::Down); // D4 while E4 is due
-    assert!(h.texts().contains(&"try E4".to_owned()), "{:?}", h.texts());
-    // Two flashes: the wrong key and the wanted one.
-    assert!(h.count::<KeyFlash>() >= 2);
+    let texts = h.texts();
+    assert!(texts.contains(&"WRONG".to_owned()), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.starts_with("try ")), "{texts:?}");
+    // Only the wrong key flashes, as for a miss.
+    assert_eq!(h.count::<KeyFlash>(), 1);
 }
 
 #[test]
@@ -542,16 +548,39 @@ fn a_bar_of_perfect_hits_is_celebrated_quietly_off_to_the_side() {
 }
 
 #[test]
-fn timing_popups_arrive_without_a_big_burst() {
+fn timing_popups_appear_in_place_and_fade() {
     use keybard::app::effects::Popup;
     let mut h = Harness::new(song(), PlayMode::Play);
     h.run_until(0.0);
     h.midi(60, KeyEdge::Down);
-    h.frames(1);
-    let mut q = h.world().query_filtered::<&Transform, With<Popup>>();
-    let first = q.iter(h.app.world()).map(|t| t.scale.x).fold(0.0, f32::max);
-    assert!(first > 0.0, "no popup");
-    assert!(first < 1.3, "popups shouldn't burst in big: {first}");
+    assert!(h.texts().contains(&"PERFECT".to_owned()));
+    let popup = {
+        let mut q = h.world().query_filtered::<(Entity, &Text2d), With<Popup>>();
+        q.iter(h.app.world())
+            .find(|(_, t)| t.0 == "PERFECT")
+            .map(|(e, _)| e)
+            .expect("a PERFECT popup")
+    };
+    let sample = |h: &mut Harness| {
+        let world = h.app.world();
+        let transform = world.get::<Transform>(popup)?;
+        let alpha = world.get::<TextColor>(popup)?.0.alpha();
+        Some((transform.translation.y, transform.scale.x, alpha))
+    };
+    let (y, _, _) = sample(&mut h).expect("a popup");
+    let mut alphas = Vec::new();
+    while let Some((now_y, scale, alpha)) = sample(&mut h) {
+        assert_eq!(now_y, y, "no drifting up");
+        assert_eq!(scale, 1.0, "no popping in");
+        alphas.push(alpha);
+        h.app.update();
+    }
+    assert!(alphas.len() > 10, "it lingers a moment");
+    assert!(
+        alphas.windows(2).all(|w| w[1] <= w[0]),
+        "only fades: {alphas:?}"
+    );
+    assert!(alphas.last().unwrap() < &0.3, "fades right out");
 }
 
 #[test]

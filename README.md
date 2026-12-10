@@ -368,10 +368,10 @@ on a day extends your day streak. The HUD and results card show the streak and
 today's minutes, and crossing the day's minute announces "3-DAY STREAK!".
 Days follow your local clock.
 
-Feedback while playing: particle bursts and key flashes on hits, small
-PERFECT/GREAT/GOOD/MISS labels that drift up from the key, a faint combo
-counter that warms to lavender as the multiplier climbs, "try E4" hints on wrong
-notes (with the right key flashing), combo milestones, a quiet "Perfect bar"
+Feedback while playing: key flashes on hits (no sparkles), small
+PERFECT/GREAT/GOOD/MISS/WRONG labels that appear over the key and fade, a
+faint combo counter that warms to lavender as the multiplier climbs, combo
+milestones, a quiet "Perfect bar"
 note at the right edge when every note of a bar is Perfect, streak heat (the
 backdrop deepens from violet to burgundy as the multiplier climbs, embers
 drift up at x4, and "STREAK LOST" shows when you break it), an early/late readout in ms, and a progress strip

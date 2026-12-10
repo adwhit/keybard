@@ -1,5 +1,5 @@
-//! Short-lived eye candy driven by [`Feedback`]: particle bursts, floating
-//! judgement text, key flashes and combo milestones.
+//! Short-lived eye candy driven by [`Feedback`]: floating judgement text,
+//! key flashes and combo milestones (and the particles embers are made of).
 
 use bevy::prelude::*;
 use bevy::sprite::Text2dShadow;
@@ -11,7 +11,7 @@ use super::{ActiveSong, Feedback, Judge, Keys, Phase, palette};
 use crate::dynamics::Touch;
 use crate::layout;
 use crate::performance::{HIT_WINDOW, Timing};
-use crate::song::{Hand, Seconds};
+use crate::song::Seconds;
 
 /// Something that fades out and despawns after `lifetime` seconds.
 #[derive(Component, Debug, Clone, Copy)]
@@ -63,9 +63,11 @@ pub struct Popup {
 pub enum Emphasis {
     /// Rises well clear and bursts in big: banners and coaching.
     Loud,
-    /// A short drift with barely any burst: running commentary such as
-    /// timing judgements, so a long run of hits doesn't get busy.
+    /// A short drift with barely any burst: running commentary.
     Quiet,
+    /// No movement at all: it appears where it is and fades. For what comes
+    /// with every note (PERFECT, GOOD, MISS), so a run of hits stays calm.
+    Still,
 }
 
 impl Emphasis {
@@ -73,6 +75,7 @@ impl Emphasis {
         match self {
             Emphasis::Loud => 46.0,
             Emphasis::Quiet => 22.0,
+            Emphasis::Still => 0.0,
         }
     }
 
@@ -80,6 +83,7 @@ impl Emphasis {
         match self {
             Emphasis::Loud => 0.5,
             Emphasis::Quiet => 0.12,
+            Emphasis::Still => 0.0,
         }
     }
 }
@@ -88,25 +92,6 @@ impl Emphasis {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct KeyFlash;
 
-/// Tiny deterministic PRNG (xorshift32) so effects are reproducible in tests.
-#[derive(Resource, Debug)]
-struct Rng(u32);
-
-impl Rng {
-    fn next_f32(&mut self) -> f32 {
-        let mut x = self.0;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.0 = x;
-        (x >> 8) as f32 / (1u32 << 24) as f32
-    }
-
-    fn range(&mut self, low: f32, high: f32) -> f32 {
-        low + (high - low) * self.next_f32()
-    }
-}
-
 const GRAVITY: f32 = -700.0;
 pub(super) const PARTICLE_Z: f32 = 4.0;
 const FLASH_Z: f32 = 12.0;
@@ -114,7 +99,7 @@ const POPUP_Z: f32 = 13.0;
 const MILESTONES: [u32; 6] = [25, 50, 100, 200, 300, 500];
 
 pub fn plugin(app: &mut App) {
-    app.insert_resource(Rng(0x9E37_79B9)).add_systems(
+    app.add_systems(
         Update,
         (
             (
@@ -131,37 +116,26 @@ pub fn plugin(app: &mut App) {
     );
 }
 
-fn particle_count(timing: Option<Timing>) -> usize {
-    match timing {
-        Some(Timing::Perfect) => 22,
-        Some(Timing::Great) => 14,
-        Some(Timing::Good) => 8,
-        // Auto-played notes in Listen mode get a gentle sprinkle.
-        None => 6,
-    }
-}
-
 fn spawn_from_feedback(
     mut commands: Commands,
     mut feedback: MessageReader<Feedback>,
-    mut rng: ResMut<Rng>,
     song: Res<ActiveSong>,
     keys: Res<Keys>,
     textures: Res<Textures>,
 ) {
     let range = keys.0;
     feedback.read().for_each(|event| {
-        let (pitch, hand, timing) = match *event {
+        let (pitch, hand) = match *event {
             Feedback::Hit(j) => {
                 let note = song.0.note(j.note);
-                (note.pitch, Some(note.hand), Some(j.timing))
+                (note.pitch, Some(note.hand))
             }
             Feedback::AutoPlayed(id) => {
                 let note = song.0.note(id);
-                (note.pitch, Some(note.hand), None)
+                (note.pitch, Some(note.hand))
             }
-            Feedback::Missed(id) => (song.0.note(id).pitch, None, None),
-            Feedback::Wrong { pressed, .. } => (pressed, None, None),
+            Feedback::Missed(id) => (song.0.note(id).pitch, None),
+            Feedback::Wrong { pressed, .. } => (pressed, None),
             // Shown by `touch_cues`.
             Feedback::Touch { .. } => return,
         };
@@ -171,7 +145,6 @@ fn spawn_from_feedback(
         let x = geometry.center_x;
         match (*event, hand) {
             (Feedback::Hit(_) | Feedback::AutoPlayed(_), Some(hand)) => {
-                burst(&mut commands, &mut rng, &textures, x, hand, timing);
                 flash(
                     &mut commands,
                     &textures,
@@ -185,32 +158,9 @@ fn spawn_from_feedback(
         let text = match *event {
             Feedback::Hit(j) => Some((j.timing.label(), palette::timing(j.timing))),
             Feedback::Missed(_) => Some(("MISS", palette::MISSED)),
-            Feedback::Wrong { .. } | Feedback::AutoPlayed(_) | Feedback::Touch { .. } => None,
+            Feedback::Wrong { .. } => Some(("WRONG", palette::MISSED)),
+            Feedback::AutoPlayed(_) | Feedback::Touch { .. } => None,
         };
-        // Point a wrong press at the note that was wanted.
-        if let Feedback::Wrong {
-            expected: Some(wanted),
-            ..
-        } = *event
-        {
-            popup(
-                &mut commands,
-                &format!("try {wanted}"),
-                palette::PRESSED,
-                Vec2::new(x, layout::HIT_LINE + 34.0),
-                15.0,
-                Emphasis::Loud,
-            );
-            if let Some(target) = range.geometry(wanted) {
-                flash(
-                    &mut commands,
-                    &textures,
-                    target.center_x,
-                    target.width,
-                    palette::PRESSED,
-                );
-            }
-        }
         if let Some((label, color)) = text {
             popup(
                 &mut commands,
@@ -218,46 +168,10 @@ fn spawn_from_feedback(
                 color.with_alpha(0.8),
                 Vec2::new(x, layout::HIT_LINE + 30.0),
                 12.0,
-                Emphasis::Quiet,
+                Emphasis::Still,
             );
         }
     });
-}
-
-fn burst(
-    commands: &mut Commands,
-    rng: &mut Rng,
-    textures: &Textures,
-    x: f32,
-    hand: Hand,
-    timing: Option<Timing>,
-) {
-    let color = match timing {
-        Some(t @ Timing::Perfect) => palette::timing(t),
-        _ => palette::hand_lit(hand),
-    };
-    let base_alpha = if timing.is_some() { 0.95 } else { 0.5 };
-    let particles = (0..particle_count(timing))
-        .map(|_| {
-            let size = rng.range(5.0, 12.0);
-            let velocity = Vec2::new(rng.range(-140.0, 140.0), rng.range(160.0, 420.0));
-            (
-                Particle {
-                    velocity,
-                    base_alpha,
-                },
-                Ephemeral::new(rng.range(0.35, 0.8)),
-                Sprite {
-                    image: textures.glow.clone(),
-                    color: color.with_alpha(base_alpha),
-                    custom_size: Some(Vec2::splat(size)),
-                    ..default()
-                },
-                Transform::from_xyz(x + rng.range(-6.0, 6.0), layout::HIT_LINE + 2.0, PARTICLE_Z),
-            )
-        })
-        .collect::<Vec<_>>();
-    commands.spawn_batch(particles);
 }
 
 fn flash(commands: &mut Commands, textures: &Textures, x: f32, width: f32, color: Color) {
@@ -401,7 +315,7 @@ fn perfect_bars(
             palette::timing(Timing::Perfect).with_alpha(0.75),
             Vec2::new(layout::RIGHT - 60.0, layout::HIT_LINE + 90.0),
             13.0,
-            Emphasis::Quiet,
+            Emphasis::Still,
         );
     }
 }
