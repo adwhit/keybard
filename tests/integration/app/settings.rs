@@ -6,7 +6,7 @@ use keybard::app::controls::ControlButton;
 use keybard::app::settings_panel::SettingsPanel;
 
 /// Every button in the settings panel.
-pub(super) const SETTINGS: [Control; 10] = [
+pub(super) const SETTINGS: [Control; 11] = [
     Control::Slower,
     Control::Faster,
     Control::ToggleWait,
@@ -14,7 +14,8 @@ pub(super) const SETTINGS: [Control; 10] = [
     Control::SetHands(Hands::Right),
     Control::SetHands(Hands::Left),
     Control::ToggleSightReading,
-    Control::CycleLabels,
+    Control::ToggleFingering,
+    Control::ToggleNoteNames,
     Control::ToggleMetronome,
     Control::ToggleMidiEcho,
 ];

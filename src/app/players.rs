@@ -13,7 +13,7 @@ use tracing::{info, warn};
 use super::book::ChordBook;
 use super::challenge::{Attempt, Challenges};
 use super::controls::{Control, ReadControls, Typing};
-use super::falling::{BarLabels, View};
+use super::falling::View;
 use super::input::MidiEcho;
 use super::menu::Screen;
 use super::practice::Practice;
@@ -27,7 +27,7 @@ use super::{ActiveSong, Judge};
 use super::{Phase, palette};
 use crate::chord_keys::Inversion;
 use crate::layout;
-use crate::saves::{PlayerName, SaveFile, Saves, Settings};
+use crate::saves::{Fingering, NoteNames, PlayerName, SaveFile, Saves, Settings};
 
 /// The player whose saves are in use.
 #[derive(Resource, Debug, Clone)]
@@ -263,7 +263,8 @@ struct Switch<'w> {
     judge: ResMut<'w, Judge>,
     view: ResMut<'w, View>,
     metronome: ResMut<'w, Metronome>,
-    labels: ResMut<'w, BarLabels>,
+    fingering: ResMut<'w, Fingering>,
+    note_names: ResMut<'w, NoteNames>,
     echo: ResMut<'w, MidiEcho>,
     book: ResMut<'w, ChordBook>,
     titles: Res<'w, Titles>,
@@ -303,7 +304,8 @@ impl Switch<'_> {
         } else {
             Metronome::Off
         };
-        *self.labels = settings.labels;
+        *self.fingering = settings.fingering;
+        *self.note_names = settings.note_names;
         *self.echo = if settings.midi_muted {
             MidiEcho::Mute
         } else {
@@ -344,7 +346,7 @@ fn gather(
     judge: &Judge,
     view: View,
     metronome: Metronome,
-    labels: BarLabels,
+    (fingering, note_names): (Fingering, NoteNames),
     echo: MidiEcho,
     song: &ActiveSong,
     (section, attempt): (&SectionLoop, &Attempt),
@@ -358,7 +360,8 @@ fn gather(
         speed: yours.map_or_else(|| section.your_speed(transport), |y| y.speed),
         sight_reading: yours.map_or(view, |y| y.view) == View::SightReading,
         metronome: metronome == Metronome::On,
-        labels,
+        fingering,
+        note_names,
         midi_muted: echo == MidiEcho::Mute,
         song: Some(song.0.title.clone()),
         chord_book,
@@ -374,7 +377,7 @@ fn save_settings(
     judge: Res<Judge>,
     view: Res<View>,
     metronome: Res<Metronome>,
-    labels: Res<BarLabels>,
+    labels: (Res<Fingering>, Res<NoteNames>),
     echo: Res<MidiEcho>,
     song: Res<ActiveSong>,
     book: Res<ChordBook>,
@@ -387,7 +390,7 @@ fn save_settings(
         &judge,
         *view,
         *metronome,
-        *labels,
+        (*labels.0, *labels.1),
         *echo,
         &song,
         (&section, &attempt),

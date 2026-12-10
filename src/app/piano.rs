@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
-use super::falling::View;
+use super::falling::{Fingering, View};
 use super::heat::HeatGlow;
 use super::input::HeldKeys;
 use super::songs::{SongLoad, SongScoped};
@@ -235,9 +235,11 @@ fn show_key_fingers(
     song: Res<ActiveSong>,
     judge: Res<Judge>,
     view: Res<View>,
+    fingering: Res<Fingering>,
 ) {
     let now = transport.time;
-    if *view == View::SightReading {
+    // Nothing on the keys when sight-reading or with fingering hidden.
+    if *view == View::SightReading || !fingering.is_shown() {
         keys.iter().for_each(|(_, children)| {
             children.iter().for_each(|child| {
                 if let Ok(mut digit) = digits.get_mut(child)

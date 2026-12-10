@@ -2,13 +2,14 @@
 
 use super::*;
 use keybard::app::book::ChordBook;
-use keybard::app::falling::{BarLabels, View};
+use keybard::app::falling::View;
 use keybard::app::input::MidiEcho;
 use keybard::app::menu::Screen;
 use keybard::app::songs::{Playlist, SongSource};
 use keybard::app::transport::Metronome;
 use keybard::builtin::BuiltinSong;
 use keybard::chord_keys::Inversion;
+use keybard::saves::{Fingering, NoteNames};
 
 const SONGS: [BuiltinSong; 3] = [
     BuiltinSong::Twinkle,
@@ -44,12 +45,14 @@ fn changed_settings_are_saved_for_the_player() {
     h.click(Control::ToggleMidiEcho);
     h.click(Control::SelectSong(2));
     h.tap(KeyCode::F1);
+    h.click(Control::ToggleFingering);
     h.frames(2);
     let saved = saves.load_settings(&saves.current());
     assert_eq!(saved.wait, Wait::On);
     assert_eq!(saved.hands, Hands::Left);
     assert!(saved.metronome && saved.midi_muted);
-    assert_eq!(saved.labels, BarLabels::Fingers);
+    assert_eq!(saved.note_names, NoteNames::Hidden);
+    assert_eq!(saved.fingering, Fingering::Hidden);
     assert!(
         saved
             .song
@@ -66,7 +69,8 @@ fn saved_settings_take_effect_at_startup() {
         speed: Speed::new(0.8),
         sight_reading: true,
         metronome: true,
-        labels: BarLabels::Off,
+        fingering: Fingering::Hidden,
+        note_names: NoteNames::Hidden,
         midi_muted: true,
         song: None,
         chord_book: [(0, Inversion::Root)].into_iter().collect(),
@@ -77,7 +81,8 @@ fn saved_settings_take_effect_at_startup() {
     assert_eq!(h.transport().speed, Speed::new(0.8));
     assert_eq!(*h.world().resource::<View>(), View::SightReading);
     assert_eq!(*h.world().resource::<Metronome>(), Metronome::On);
-    assert_eq!(*h.world().resource::<BarLabels>(), BarLabels::Off);
+    assert_eq!(*h.world().resource::<Fingering>(), Fingering::Hidden);
+    assert_eq!(*h.world().resource::<NoteNames>(), NoteNames::Hidden);
     assert_eq!(*h.world().resource::<MidiEcho>(), MidiEcho::Mute);
     assert_eq!(
         h.world().resource::<ChordBook>().progress(),

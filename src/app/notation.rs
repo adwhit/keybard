@@ -100,6 +100,22 @@ pub struct SongRests(pub Vec<(Clef, Rest)>);
 #[derive(Component, Debug, Clone, Copy)]
 pub struct HeadFinger;
 
+/// The staff's finger digits follow the Fingering setting. Runs every
+/// frame, so a new song's digits follow suit too.
+fn show_head_fingers(
+    fingering: Res<super::falling::Fingering>,
+    mut digits: Query<&mut Visibility, With<HeadFinger>>,
+) {
+    let wanted = if fingering.is_shown() {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    digits.iter_mut().for_each(|mut v| {
+        v.set_if_neq(wanted);
+    });
+}
+
 /// Gap between a notehead's centre and its finger digit.
 const FINGER_OFFSET: f32 = 13.0;
 
@@ -169,7 +185,10 @@ pub fn plugin(app: &mut App) {
         .spawn((Transform::default(), Visibility::default()))
         .id();
     app.insert_resource(PanelRoot(root))
-        .add_systems(Update, place_panel.in_set(Phase::Present))
+        .add_systems(
+            Update,
+            (place_panel, show_head_fingers).in_set(Phase::Present),
+        )
         .init_gizmo_group::<NotationGizmos>()
         .init_gizmo_group::<ClefGizmos>()
         .add_systems(

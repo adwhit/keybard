@@ -4,7 +4,7 @@ use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
 
 use super::controls::{Control, ControlButton};
-use super::falling::View;
+use super::falling::{Fingering, NoteNames, View};
 use super::input::{HeldKeys, MidiEcho};
 use super::results::ResultsSettings;
 use super::section::SectionLoop;
@@ -125,6 +125,8 @@ struct Settings {
     sight_reading: bool,
     metronome: bool,
     midi_muted: bool,
+    fingering: bool,
+    note_names: bool,
     looping: bool,
     results_settings: bool,
 }
@@ -138,6 +140,8 @@ impl Settings {
             Control::ToggleSightReading => self.sight_reading,
             Control::ToggleMetronome => self.metronome,
             Control::ToggleMidiEcho => self.midi_muted,
+            Control::ToggleFingering => self.fingering,
+            Control::ToggleNoteNames => self.note_names,
             Control::ToggleLoop => self.looping,
             Control::ToggleSettings => self.results_settings,
             // The main action always stands out.
@@ -183,6 +187,7 @@ fn style_buttons(
     echo: Res<MidiEcho>,
     section: Res<SectionLoop>,
     results_settings: Res<ResultsSettings>,
+    labels: (Res<Fingering>, Res<NoteNames>),
 ) {
     let settings = Settings {
         wait: transport.wait,
@@ -191,6 +196,8 @@ fn style_buttons(
         sight_reading: *view == View::SightReading,
         metronome: *metronome == Metronome::On,
         midi_muted: *echo == MidiEcho::Mute,
+        fingering: labels.0.is_shown(),
+        note_names: labels.1.is_shown(),
         looping: section.is_drilling(),
         results_settings: results_settings.is_shown(),
     };

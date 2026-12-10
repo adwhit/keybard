@@ -50,7 +50,10 @@ pub enum Control {
     ToggleMidiEcho,
     ToggleAchievements,
     ToggleSightReading,
-    CycleLabels,
+    /// Show or hide finger numbers (bars, keys and staff).
+    ToggleFingering,
+    /// Show or hide note names on the falling bars.
+    ToggleNoteNames,
     /// Show or hide the settings on the results card.
     ToggleSettings,
     PreviousSong,
@@ -102,7 +105,8 @@ impl Control {
             Self::ToggleSightReading => KeyCode::F6,
             Self::ToggleMidiEcho => KeyCode::F7,
             Self::OpenChordBook => KeyCode::F8,
-            Self::CycleLabels => KeyCode::F1,
+            Self::ToggleNoteNames => KeyCode::F1,
+            Self::ToggleFingering => KeyCode::F9,
             Self::PreviousSong => KeyCode::PageUp,
             Self::NextSong => KeyCode::PageDown,
             // Enter is "go": each screen reads only its own.
@@ -166,7 +170,10 @@ impl Control {
             Self::SetHands(Hands::Left) => ChordKey::minor(P::B),
             Self::ToggleSightReading => ChordKey::major(P::ASharp),
             Self::ToggleMetronome => ChordKey::major(P::DSharp),
-            Self::CycleLabels => ChordKey::major(P::GSharp),
+            Self::ToggleNoteNames => ChordKey::major(P::GSharp),
+            // Every major and minor is taken where the settings show (the
+            // start screen's song list); no sus4 but Slower and Faster is.
+            Self::ToggleFingering => ChordKey::sus4(P::A),
             Self::ToggleAchievements => ChordKey::major(P::CSharp),
             Self::ToggleMidiEcho => ChordKey::major(P::FSharp),
             Self::OpenChordBook => ChordKey::major(P::G),
@@ -219,7 +226,7 @@ impl Control {
     }
 
     /// Every command without a parameter.
-    const PLAIN: [Self; 36] = [
+    const PLAIN: [Self; 37] = [
         Self::TogglePlay,
         Self::Restart,
         Self::SeekBack,
@@ -241,7 +248,8 @@ impl Control {
         Self::ToggleMidiEcho,
         Self::OpenChordBook,
         Self::StartDrill,
-        Self::CycleLabels,
+        Self::ToggleNoteNames,
+        Self::ToggleFingering,
         Self::ToggleSettings,
         Self::PreviousSong,
         Self::NextSong,
@@ -259,7 +267,7 @@ impl Control {
     ];
 
     /// Commands bound to a key, for mapping key presses.
-    const SHORTCUTS: [Self; 20] = [
+    const SHORTCUTS: [Self; 21] = [
         Self::TogglePlay,
         Self::Restart,
         Self::SeekBack,
@@ -275,7 +283,8 @@ impl Control {
         Self::ToggleSightReading,
         Self::ToggleMidiEcho,
         Self::OpenChordBook,
-        Self::CycleLabels,
+        Self::ToggleNoteNames,
+        Self::ToggleFingering,
         Self::PreviousSong,
         Self::NextSong,
         Self::StartDrill,

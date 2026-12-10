@@ -10,7 +10,7 @@ use muda::{
 use tracing::{info, warn};
 
 use super::controls::{Control, ReadControls};
-use super::falling::View;
+use super::falling::{Fingering, NoteNames, View};
 use super::input::MidiEcho;
 use super::songs::{Playlist, Titles};
 use super::transport::{Metronome, Transport};
@@ -154,7 +154,8 @@ fn install(world: &mut World) {
         "View",
         &[
             &check(Control::ToggleSightReading, "Sight-Reading", &mut checks),
-            &item(Control::CycleLabels, "Cycle Bar Labels"),
+            &check(Control::ToggleFingering, "Fingering", &mut checks),
+            &check(Control::ToggleNoteNames, "Note Names", &mut checks),
             &item(Control::ToggleAchievements, "Achievements"),
             &item(Control::OpenChordBook, "Chord Book"),
             &separator(),
@@ -203,6 +204,7 @@ fn forward(mut out: MessageWriter<Control>) {
 }
 
 /// Tick the items for the settings in effect.
+#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 fn sync_checks(
     bar: Option<NonSend<MenuBar>>,
     transport: Res<Transport>,
@@ -211,6 +213,7 @@ fn sync_checks(
     view: Res<View>,
     metronome: Res<Metronome>,
     echo: Res<MidiEcho>,
+    labels: (Res<Fingering>, Res<NoteNames>),
 ) {
     let Some(bar) = bar else {
         return;
@@ -223,6 +226,8 @@ fn sync_checks(
             Control::ToggleSightReading => *view == View::SightReading,
             Control::ToggleMetronome => *metronome == Metronome::On,
             Control::ToggleMidiEcho => *echo == MidiEcho::Mute,
+            Control::ToggleFingering => labels.0.is_shown(),
+            Control::ToggleNoteNames => labels.1.is_shown(),
             _ => false,
         };
         if item.is_checked() != on {

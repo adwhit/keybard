@@ -70,26 +70,54 @@ impl SaveFile {
     }
 }
 
-/// Which labels falling bars carry (F1 cycles).
+/// Whether finger numbers show: on the falling bars, on the keys and
+/// beside the notes on the staff.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum BarLabels {
+pub enum Fingering {
     #[default]
-    Both,
-    Fingers,
-    Names,
-    Off,
+    Shown,
+    Hidden,
 }
 
-impl BarLabels {
-    const ALL: [Self; 4] = [Self::Both, Self::Fingers, Self::Names, Self::Off];
+/// Whether the falling bars carry note names (F1).
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NoteNames {
+    #[default]
+    Shown,
+    Hidden,
+}
 
-    fn key(self) -> &'static str {
+impl Fingering {
+    pub fn is_shown(self) -> bool {
+        self == Self::Shown
+    }
+
+    pub fn toggled(self) -> Self {
         match self {
-            Self::Both => "both",
-            Self::Fingers => "fingers",
-            Self::Names => "names",
-            Self::Off => "off",
+            Self::Shown => Self::Hidden,
+            Self::Hidden => Self::Shown,
         }
+    }
+
+    fn of(shown: bool) -> Self {
+        if shown { Self::Shown } else { Self::Hidden }
+    }
+}
+
+impl NoteNames {
+    pub fn is_shown(self) -> bool {
+        self == Self::Shown
+    }
+
+    pub fn toggled(self) -> Self {
+        match self {
+            Self::Shown => Self::Hidden,
+            Self::Hidden => Self::Shown,
+        }
+    }
+
+    fn of(shown: bool) -> Self {
+        if shown { Self::Shown } else { Self::Hidden }
     }
 }
 
@@ -102,7 +130,8 @@ pub struct Settings {
     pub speed: Speed,
     pub sight_reading: bool,
     pub metronome: bool,
-    pub labels: BarLabels,
+    pub fingering: Fingering,
+    pub note_names: NoteNames,
     pub midi_muted: bool,
     /// Title of the song last chosen.
     pub song: Option<String>,
@@ -133,7 +162,8 @@ impl Settings {
             format!("speed={}", self.speed.get()),
             format!("sight_reading={}", self.sight_reading),
             format!("metronome={}", self.metronome),
-            format!("labels={}", self.labels.key()),
+            format!("fingering={}", self.fingering.is_shown()),
+            format!("note_names={}", self.note_names.is_shown()),
             format!("midi_muted={}", self.midi_muted),
             format!("song={}", self.song.as_deref().unwrap_or("")),
             format!("chord_book={chord_book}"),
@@ -166,10 +196,11 @@ impl Settings {
                             s.speed = Speed::new(speed);
                         }
                     }
-                    "labels" => {
-                        if let Some(l) = BarLabels::ALL.into_iter().find(|l| l.key() == value) {
-                            s.labels = l;
-                        }
+                    "fingering" => {
+                        s.fingering = flag.map_or(s.fingering, Fingering::of);
+                    }
+                    "note_names" => {
+                        s.note_names = flag.map_or(s.note_names, NoteNames::of);
                     }
                     "sight_reading" => s.sight_reading = flag.unwrap_or(s.sight_reading),
                     "metronome" => s.metronome = flag.unwrap_or(s.metronome),

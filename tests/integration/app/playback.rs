@@ -128,34 +128,61 @@ fn headless_app_exits_when_the_song_finishes() {
 }
 
 #[test]
-fn f1_cycles_bar_labels_through_fingers_and_names() {
-    use keybard::app::falling::{BarFinger, BarLabels};
-    let mut h = Harness::new(song(), PlayMode::Listen);
-    let shown = |h: &mut Harness| {
-        let names = {
-            let mut q = h.world().query_filtered::<&Visibility, With<BarLabel>>();
-            q.iter(h.app.world())
-                .filter(|v| **v != Visibility::Hidden)
-                .count()
-        };
-        let fingers = {
-            let mut q = h.world().query_filtered::<&Visibility, With<BarFinger>>();
-            q.iter(h.app.world())
-                .filter(|v| **v != Visibility::Hidden)
-                .count()
-        };
-        (names, fingers)
+fn fingering_and_note_names_each_toggle_on_their_own() {
+    use keybard::app::falling::BarFinger;
+    use keybard::app::notation::HeadFinger;
+    use keybard::app::piano::KeyFinger;
+    use keybard::saves::{Fingering, NoteNames};
+    fn shown<C: Component>(h: &mut Harness) -> usize {
+        let mut q = h.world().query_filtered::<&Visibility, With<C>>();
+        q.iter(h.app.world())
+            .filter(|v| **v != Visibility::Hidden)
+            .count()
+    }
+    let key_digits = |h: &mut Harness| {
+        let mut q = h.world().query_filtered::<&Text2d, With<KeyFinger>>();
+        q.iter(h.app.world()).filter(|t| !t.0.is_empty()).count()
     };
-    assert_eq!(*h.world().resource::<BarLabels>(), BarLabels::Both);
-    assert_eq!(shown(&mut h), (4, 4));
+    let mut h = Harness::new(song(), PlayMode::Play);
+    // Just before the first notes, so the keys show their fingers.
+    h.run_until(-0.2);
+    assert_eq!(*h.world().resource::<Fingering>(), Fingering::Shown);
+    assert_eq!(*h.world().resource::<NoteNames>(), NoteNames::Shown);
+    assert_eq!(
+        (shown::<BarLabel>(&mut h), shown::<BarFinger>(&mut h)),
+        (4, 4)
+    );
+    assert_eq!(shown::<HeadFinger>(&mut h), 4);
+    assert!(key_digits(&mut h) > 0);
+
+    // Fingering off (F9): gone from the bars, the staff and the keys...
+    h.tap(KeyCode::F9);
+    h.frames(2);
+    assert_eq!(
+        (shown::<BarLabel>(&mut h), shown::<BarFinger>(&mut h)),
+        (4, 0)
+    );
+    assert_eq!(shown::<HeadFinger>(&mut h), 0);
+    assert_eq!(key_digits(&mut h), 0);
+    // ...and note names (F1) are their own toggle.
     h.tap(KeyCode::F1);
-    assert_eq!(shown(&mut h), (0, 4), "fingers only");
+    assert_eq!(
+        (shown::<BarLabel>(&mut h), shown::<BarFinger>(&mut h)),
+        (0, 0)
+    );
+    h.tap(KeyCode::F9);
+    h.frames(2);
+    assert_eq!(
+        (shown::<BarLabel>(&mut h), shown::<BarFinger>(&mut h)),
+        (0, 4)
+    );
+    assert_eq!(shown::<HeadFinger>(&mut h), 4);
+    assert!(key_digits(&mut h) > 0);
     h.tap(KeyCode::F1);
-    assert_eq!(shown(&mut h), (4, 0), "names only");
-    h.tap(KeyCode::F1);
-    assert_eq!(shown(&mut h), (0, 0), "off");
-    h.tap(KeyCode::F1);
-    assert_eq!(shown(&mut h), (4, 4), "back to both");
+    assert_eq!(
+        (shown::<BarLabel>(&mut h), shown::<BarFinger>(&mut h)),
+        (4, 4)
+    );
 }
 
 #[test]

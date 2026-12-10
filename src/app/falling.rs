@@ -69,30 +69,13 @@ impl View {
     }
 }
 
-/// What the bars are labelled with (F1 cycles); saved with the settings.
-pub use crate::saves::BarLabels;
+/// Whether fingers and note names show; saved with the settings.
+pub use crate::saves::{Fingering, NoteNames};
 
-impl BarLabels {
-    fn next(self) -> Self {
-        match self {
-            Self::Both => Self::Fingers,
-            Self::Fingers => Self::Names,
-            Self::Names => Self::Off,
-            Self::Off => Self::Both,
-        }
-    }
-
-    fn shows_fingers(self) -> bool {
-        matches!(self, Self::Both | Self::Fingers)
-    }
-
-    fn shows_name(self, label: BarLabel) -> bool {
-        match self {
-            Self::Names => true,
-            Self::Both => label.stacked,
-            Self::Fingers | Self::Off => false,
-        }
-    }
+/// Whether a bar's note name shows: with the finger as well, only where
+/// the bar has room for both.
+fn shows_name(fingering: Fingering, names: NoteNames, label: BarLabel) -> bool {
+    names.is_shown() && (label.stacked || !fingering.is_shown())
 }
 
 /// What a bar looks like right now.
@@ -136,12 +119,13 @@ const BLACK_BAR_Z: f32 = 1.5;
 const PANEL_Z: f32 = 5.0;
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<BarLabels>()
+    app.init_resource::<Fingering>()
+        .init_resource::<NoteNames>()
         .init_resource::<View>()
         .add_systems(Update, toggle_view.in_set(Phase::Input))
         .add_systems(Startup, spawn_backdrop)
         .add_systems(Update, (spawn_lanes, spawn_bars).in_set(SongLoad))
-        .add_systems(Update, cycle_labels.in_set(Phase::Input))
+        .add_systems(Update, toggle_labels.in_set(Phase::Input))
         .add_systems(
             Update,
             (
@@ -305,15 +289,27 @@ fn toggle_view(mut controls: MessageReader<Control>, mut view: ResMut<View>) {
         });
 }
 
-fn cycle_labels(mut controls: MessageReader<Control>, mut labels: ResMut<BarLabels>) {
-    controls
-        .read()
-        .filter(|c| **c == Control::CycleLabels)
-        .for_each(|_| *labels = labels.next());
+fn toggle_labels(
+    mut controls: MessageReader<Control>,
+    mut fingering: ResMut<Fingering>,
+    mut names: ResMut<NoteNames>,
+) {
+    controls.read().for_each(|c| match c {
+        Control::ToggleFingering => {
+            *fingering = fingering.toggled();
+            info!(fingering = ?*fingering, "toggled fingering");
+        }
+        Control::ToggleNoteNames => {
+            *names = names.toggled();
+            info!(names = ?*names, "toggled note names");
+        }
+        _ => {}
+    });
 }
 
 fn show_labels(
-    labels: Res<BarLabels>,
+    fingering: Res<Fingering>,
+    note_names: Res<NoteNames>,
     mut names: Query<(&BarLabel, &mut Visibility), Without<BarFinger>>,
     mut fingers: Query<&mut Visibility, With<BarFinger>>,
 ) {
@@ -326,10 +322,10 @@ fn show_labels(
     };
     // Runs every frame so newly spawned bars (song switches) follow suit.
     names.iter_mut().for_each(|(label, mut v)| {
-        v.set_if_neq(visible(labels.shows_name(*label)));
+        v.set_if_neq(visible(shows_name(*fingering, *note_names, *label)));
     });
     fingers.iter_mut().for_each(|mut v| {
-        v.set_if_neq(visible(labels.shows_fingers()));
+        v.set_if_neq(visible(fingering.is_shown()));
     });
 }
 

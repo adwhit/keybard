@@ -57,7 +57,7 @@ fn section(label: &str, buttons: impl Bundle) -> impl Bundle {
     )),))
 }
 
-fn toggles(controls: [(Control, &'static str); 2]) -> impl Bundle {
+fn toggles<const N: usize>(controls: [(Control, &'static str); N]) -> impl Bundle {
     Children::spawn(SpawnIter(
         controls
             .into_iter()
@@ -133,7 +133,8 @@ pub fn spawn_settings_panel<'a>(
             "VIEW",
             toggles([
                 (Control::ToggleSightReading, "Sight-reading"),
-                (Control::CycleLabels, "Bar labels"),
+                (Control::ToggleFingering, "Fingering"),
+                (Control::ToggleNoteNames, "Note names"),
             ]),
         ));
         panel.spawn(section(

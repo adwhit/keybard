@@ -74,7 +74,8 @@ card. It has:
   each note until you play it; when off, you keep up in time. It applies to
   runs you play, not to listening.
 - **Hands:** **Both hands** (Dm), **Right hand** (Em) and **Left hand** (Bm).
-- **View:** **Sight-reading** (A♯) and **Bar labels** (G♯).
+- **View:** **Sight-reading** (A♯), **Fingering** (Asus4: finger numbers on
+  the bars, keys and staff) and **Note names** (G♯: on the bars).
 - **Sound:** **Metronome** (D♯) and **Mute MIDI keyboard** (F♯).
 
 ### Pausing from the piano
@@ -138,7 +139,7 @@ type a name (Enter adds it, Esc cancels; while typing, the computer keys type
 rather than play). keybard remembers who played last.
 
 Settings save themselves as you change them: Wait, hands, sight-reading,
-metronome, bar labels, MIDI mute, the last song and chord-book progress. Give
+metronome, fingering, note names, MIDI mute, the last song and chord-book progress. Give
 `--mode` (play, listen, or wait: play with Wait on), `--hands`, `--song`,
 `--sight-reading` or `--mute-midi` to override them for a run; `--player NAME` plays as someone else (created if new) and
 `--data-dir DIR` keeps everything somewhere else. Headless and snapshot runs
@@ -360,9 +361,10 @@ fingering just because of what came before it. The optimiser solves once,
 holds every repeat and its original to the original's fingering, and solves
 again so the moves into and out of each repeat still fit.
 
-The finger shows as a bold digit on each bar (F1 cycles labels: fingers and
-names, fingers, names, off), beside each notehead in the notation, and as a
-large digit on a key while its note is about to land or is sounding.
+The finger shows as a bold digit on each bar, beside each notehead in the
+notation, and as a large digit on a key while its note is about to land or
+is sounding. **Fingering** in the settings (F9) hides or shows all three;
+**Note names** (F1) does the same for the names on the bars.
 
 Where the hand has to move (a thumb-under, a finger crossing over the thumb,
 or a jump to a new five-finger position), the bar gets a yellow strip along
@@ -445,7 +447,7 @@ that records every judgement as a coloured tick.
 | Up / Down or [ / ] | speed ±5% (25%-200%) |
 | Enter | Play (start screen, results card, or switching from a listen) |
 | Tab | Wait for me on / off |
-| F1 | bar labels: fingers + names / fingers / names / off |
+| F1 | note names on the bars on / off |
 | F2 | practise both hands / right / left |
 | F3 | drill the current 4 bars (the weakest, on the results card) / end the drill |
 | F4 | metronome on / off |
@@ -453,6 +455,7 @@ that records every judgement as a coloured tick.
 | F6 | sight-reading mode (no bars or key cues) |
 | F7 | mute / unmute notes from the MIDI keyboard |
 | F8 | chord book (from the start screen) |
+| F9 | finger numbers on / off (bars, keys and staff) |
 | PgUp / PgDn | previous / next song |
 | Backspace | restart |
 | Enter | start the song (start screen); flash cards (chord book) |

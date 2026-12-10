@@ -1,6 +1,6 @@
 use keybard::chord_keys::Inversion;
 use keybard::performance::{Hands, Speed, Wait};
-use keybard::saves::{BarLabels, PlayerName, SaveFile, Saves, Settings};
+use keybard::saves::{Fingering, NoteNames, PlayerName, SaveFile, Saves, Settings};
 
 #[test]
 fn settings_round_trip_through_their_file_format() {
@@ -10,7 +10,8 @@ fn settings_round_trip_through_their_file_format() {
         speed: Speed::new(0.85),
         sight_reading: true,
         metronome: true,
-        labels: BarLabels::Names,
+        fingering: Fingering::Hidden,
+        note_names: NoteNames::Shown,
         midi_muted: true,
         song: Some("Fur Elise, opening (Beethoven)".to_owned()),
         chord_book: [(0, Inversion::Root), (3, Inversion::Second)]
@@ -24,7 +25,8 @@ fn settings_round_trip_through_their_file_format() {
 fn missing_or_garbled_settings_fall_back_to_defaults() {
     let defaults = Settings::default();
     assert_eq!(defaults.wait, Wait::Off);
-    assert_eq!(defaults.labels, BarLabels::Both);
+    assert_eq!(defaults.fingering, Fingering::Shown);
+    assert_eq!(defaults.note_names, NoteNames::Shown);
     assert_eq!(Settings::parse(""), defaults);
     let partial = Settings::parse("wait=true\nhands=sideways\nnonsense\nmetronome=true\n");
     assert_eq!(partial.wait, Wait::On);

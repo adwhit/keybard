@@ -162,7 +162,7 @@ pub struct Options {
     pub screen: menu::Screen,
     /// Play or listen, for the first run when going straight into a song.
     pub run: Run,
-    /// The settings to start with: wait, hands, view, metronome, labels,
+    /// The settings to start with: wait, hands, view, metronome, fingering, note names,
     /// MIDI mute and chord-book progress.
     pub settings: Settings,
     /// Where players and their records are kept.
@@ -272,7 +272,8 @@ pub fn build(options: Options) -> App {
         } else {
             transport::Metronome::Off
         })
-        .insert_resource(settings.labels)
+        .insert_resource(settings.fingering)
+        .insert_resource(settings.note_names)
         .insert_resource(book::ChordBook::with_progress(
             settings.chord_book.iter().copied(),
         ))
