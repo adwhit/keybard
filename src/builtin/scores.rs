@@ -381,11 +381,13 @@ pub(super) const LULLABY: Score = Score {
     beats_per_bar: 3,
     beam_group: 1.0,
     // Fingering: no settled teaching fingering; this keeps five-finger
-    // positions, moving the hand on long notes and between phrases.
+    // positions, moving the hand on long notes and between phrases. On
+    // "B A G B | C" the hand drifts up as 4 reaches the B, so C falls
+    // under 5 rather than the pinky stepping from B to C.
     right: "
         !p
         R/2 E4@1/0.5 E4@1/0.5 | G4@3/1.5 E4@1/0.5 E4@1 | G4@3/1.5 E4@1/0.5 G4@2 | C5@5 B4@4/1.5 A4@3/0.5 |
-        A4@5 G4@4 D4@1/0.5 E4@2/0.5 | F4@3 D4@1 D4@1/0.5 E4@2/0.5 | F4@3/1.5 D4@1/0.5 F4@2 | B4@5/0.5 A4@4/0.5 G4@3 B4@5 |
+        A4@5 G4@4 D4@1/0.5 E4@2/0.5 | F4@3 D4@1 D4@1/0.5 E4@2/0.5 | F4@3/1.5 D4@1/0.5 F4@2 | B4@4/0.5 A4@3/0.5 G4@2 B4@4 |
         !mp
         C5@5/2 C4@1/0.5 C4@1/0.5 | C5@5/2 A4@3/0.5 F4@1/0.5 | G4@2/2 E4@3/0.5 C4@1/0.5 | F4@3 G4@4 A4@5 |
         !p

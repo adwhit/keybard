@@ -291,3 +291,43 @@ fn textbook_fingerings_in_the_builtin_songs() {
     let bass = written(BuiltinSong::JingleBells, Hand::Left);
     assert_eq!(bass[..2], [(48, 5), (55, 1)]);
 }
+
+#[test]
+fn no_builtin_steps_to_the_next_key_with_the_same_finger() {
+    use clap::ValueEnum;
+    BuiltinSong::value_variants().iter().for_each(|b| {
+        let song = b.load().unwrap();
+        [Hand::Right, Hand::Left].into_iter().for_each(|hand| {
+            // The hand's onsets in order: a single note, or a chord.
+            let notes: Vec<_> = song.notes().iter().filter(|n| n.hand == hand).collect();
+            let onsets: Vec<Vec<_>> = notes
+                .chunk_by(|a, b| (a.start.0 - b.start.0).abs() < 1e-4)
+                .map(<[_]>::to_vec)
+                .collect();
+            // Single notes straight after single notes.
+            let slips: Vec<String> = onsets
+                .windows(2)
+                .filter_map(|w| match (w[0].as_slice(), w[1].as_slice()) {
+                    ([a], [b]) => Some([*a, *b]),
+                    _ => None,
+                })
+                .filter(|w| {
+                    let step = w[0].pitch.value().abs_diff(w[1].pitch.value());
+                    // A long note leaves time to move the hand: Twinkle's
+                    // teaching fingering takes G then F with 4, after a
+                    // half note.
+                    let quick = song.tempo.to_beats(w[0].duration).0 < 2.0 - 1e-3;
+                    (1..=2).contains(&step)
+                        && quick
+                        && w[0].finger.is_some()
+                        && w[0].finger == w[1].finger
+                })
+                .map(|w| format!("{} then {} at {:.2}s", w[0].pitch, w[1].pitch, w[1].start.0))
+                .collect();
+            assert!(
+                slips.is_empty(),
+                "{b:?} {hand:?}: one finger steps {slips:?}"
+            );
+        });
+    });
+}
