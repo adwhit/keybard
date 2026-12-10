@@ -42,13 +42,13 @@ there quits. Giving a song, MIDI file, `--mode`, `--loop` or `--autopilot` on
 the command line goes straight into the song (`--start-screen` opens the start
 screen anyway). Everything can be driven with the mouse: the results card has
 **Play again**, **Listen**, **Drill weakest bars**, **Start screen** and **Settings**
-buttons (no Next song there, as it was too easy to hit by mistake: use PgDn or
-the pause panel), and on macOS the menu bar has keybard, Song, Play, Mode, View and
+buttons (no Next song there or on the pause panel, as it was too easy to hit
+by mistake: use PgDn or the Song menu), and on macOS the menu bar has keybard, Song, Play, Mode, View and
 Window menus covering every keyboard shortcut.
 
 Buttons can also be pressed by playing a chord, so you never need to leave
 the piano: each one shows its chord in a small yellow badge (Play and Play
-again are C, Listen D, Drill F, Start screen Am, Next song on the pause panel G; songs, hands and
+again are C, Listen D, Drill F, Start screen Am; songs, hands and
 options have their own). Any octave works, from a MIDI keyboard or the
 computer keys, but play it simply: the root at the bottom and the other
 notes within the octave above it (C4 E4 G4). Inversions don't press buttons,
@@ -84,9 +84,19 @@ pause a song; do it again to carry on. Nothing in a song asks for that
 cluster, and its notes are never counted as wrong notes, so pausing costs no
 score or combo. While paused (by the cluster or Space) a panel over the song
 offers **Resume** (C), **Restart** (Cm), **Exit drill** (F, only while
-drilling), **Next song** (G) and **Start screen** (Am), above the settings panel, each pressed by its
+drilling) and **Start screen** (Am), above the settings panel, each pressed by its
 chord. Speed, Wait and hands can all be changed without leaving the song or
 touching the computer.
+
+**Inspect** (G) on the pause panel puts it aside so you can look closely at
+a passage: a small bar above the keyboard says where you are ("bar 3, beat
+2") and steps the song **< Beat** (Fsus4) and **Beat >** (Gsus4) a beat at a
+time, while the arrow keys still jump 5 seconds. The song stays paused, so
+you can try the passage out on the piano: it sounds but nothing is scored,
+and its buttons take sus4 chords, which tunes hardly ever play, so playing
+along doesn't press them. **Done** (Csus4) brings back the pause panel, and
+Resume carries on from where you were looking; the pause cluster or Space
+carry on straight away.
 
 **Just play** (start screen, chord A) is for noodling: no song, no score,
 just the piano. Whatever you hold is named in big letters, with the bass
@@ -120,7 +130,7 @@ book says so and points you at its challenges. `--open chord-book` or
 
 ### Players and saved settings
 
-Each player has their own bests, achievements, practice streak and settings,
+Each player has their own bests, achievements, practice streak, challenges and settings,
 kept in the user data directory under `profiles/<name>/` (the first run makes
 "Player 1"). The start screen says who's playing; **Switch player** (chord B,
 or the keybard menu) lists everyone to pick from, and **New player** lets you
@@ -180,11 +190,20 @@ load (a slip in one bar would shift everything after it).
 Any Standard MIDI File works too: with two or more note tracks the first is
 the right hand, and with a single track the split is at middle C.
 
-Every day one song in the playlist is today's challenge (it rotates daily):
-get a B or better on it in Play mode and the results card says "DAILY
-CHALLENGE COMPLETE!" (with your challenge streak). Completions are remembered
-in the practice log, so replays the same day don't re-celebrate, and the start
-screen marks today's challenge "(done!)".
+The start screen offers a **challenge** (chord F): a dare from the song book
+matched to how well you play, such as "Ode to Joy at 125% speed: no misses",
+"Minuet in G, left hand only: every note perfect" or "Twinkle, Twinkle at 80%
+speed, from the staff alone: 85% accuracy or better". Your level is the
+hardest song you've played to a B (one hand counts a point less), nudged up
+after three challenges beaten in a row and down after two that lapsed. Click
+it and the song starts straight away with the speed, hands and view the
+challenge asks for (and Wait off); your own settings are put aside and come
+back when the attempt ends. Beat it and a "CHALLENGE COMPLETE!" card offers
+**Keep playing** (the song again, on your settings) or **Start screen**; fall
+short and the results card says so, and Play again retries. A challenge lasts
+the day and beating it brings the next one at once. Under the button, a square
+for each of your last 10 challenges (lit if beaten) and your day streak; F5
+lists them by name. Each player's are kept in `challenges.tsv`.
 
 PgUp/PgDn (or the Song menu) switch songs at any time, cycling through every
 built-in plus the MIDI file you opened. The start screen lists eight at a
@@ -515,7 +534,10 @@ Layout:
 - `src/records.rs`: personal bests and their TSV file
 - `src/saves.rs`: players, their folders and the settings file
 - `src/achievements.rs`: achievement rules and persistence
-- `src/challenge.rs`: the daily challenge
+- `src/challenge.rs`: challenges: picking one for your level, judging a run,
+  the history of the last 10
+- `src/app/inspect.rs`: stepping through a paused song a beat at a time
+- `src/app/challenge.rs`: the challenge button, attempt and success card
 - `src/streak.rs`: per-day practice log and day streaks
 - `src/dynamics.rs`: velocity, dynamic levels and markings
 - `src/chords.rs`: chord naming and the song's chord progression

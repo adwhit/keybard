@@ -8,14 +8,12 @@ use tracing::info;
 use super::controls::{Control, ControlButton, SONGS_PER_PAGE};
 use super::input::HeldKeys;
 use super::players::Profile;
-use super::practice::Practice;
 use super::results::{Bests, LastResult};
 use super::settings_panel::spawn_settings_panel;
 use super::songs::{Playlist, Titles};
 use super::transport::{self, PlayState, Transport};
 use super::widgets::{button, label_text};
 use super::{ActiveSong, Judge, Phase, palette};
-use crate::challenge::for_day;
 use crate::chords;
 use crate::key::KeySignature;
 use crate::layout;
@@ -64,8 +62,9 @@ struct Pager;
 #[derive(Component, Debug)]
 struct SongBest(usize);
 
+/// Where the challenge row goes (filled by [`super::challenge`]).
 #[derive(Component, Debug)]
-struct ChallengeLine;
+pub struct ChallengeSlot;
 
 /// "Playing as ..." on the start screen.
 #[derive(Component, Debug)]
@@ -185,7 +184,7 @@ fn spawn_screen(mut commands: Commands) {
             height: Val::Percent((1.0 - layout::WHITE_KEY_HEIGHT / layout::CANVAS_HEIGHT) * 100.0),
             flex_direction: FlexDirection::Column,
             align_items: AlignItems::Center,
-            padding: UiRect::top(Val::Percent(4.0)),
+            padding: UiRect::top(Val::Percent(3.0)),
             row_gap: Val::Px(6.0),
             ..default()
         },
@@ -213,19 +212,19 @@ fn spawn_screen(mut commands: Commands) {
                 ],
             ),
             (
-                ChallengeLine,
-                Text::new(""),
-                TextFont {
-                    font_size: FontSize::Px(15.0),
+                ChallengeSlot,
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(3.0),
                     ..default()
                 },
-                TextColor(palette::FIRE),
             ),
             (
                 Node {
                     flex_direction: FlexDirection::Row,
                     column_gap: Val::Px(48.0),
-                    margin: UiRect::top(Val::Px(12.0)),
+                    margin: UiRect::top(Val::Px(2.0)),
                     ..default()
                 },
                 children![
@@ -472,22 +471,19 @@ fn grade_label(grade: Option<Grade>) -> &'static str {
 }
 
 /// Keeps the song-best query apart from the other start-screen texts.
-type NotOtherLines = (Without<ChallengeLine>, Without<PlayingAs>);
+type NotOtherLines = Without<PlayingAs>;
 
 #[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 fn refresh(
     screen: Res<Screen>,
     mut root: Single<&mut Visibility, With<StartScreen>>,
     mut bests_text: Query<(&SongBest, &mut Text), NotOtherLines>,
-    mut challenge_line: Single<&mut Text, With<ChallengeLine>>,
-    mut playing_as: Single<&mut Text, (With<PlayingAs>, Without<ChallengeLine>)>,
+    mut playing_as: Single<&mut Text, With<PlayingAs>>,
     profile: Res<Profile>,
     titles: Res<Titles>,
-    playlist: Res<Playlist>,
     transport: Res<Transport>,
     judge: Res<Judge>,
     bests: Res<Bests>,
-    practice: Res<Practice>,
 ) {
     let wanted = match *screen {
         Screen::Menu => Visibility::Inherited,
@@ -499,7 +495,6 @@ fn refresh(
     if *screen != Screen::Menu {
         return;
     }
-    let challenge = for_day(practice.today, playlist.entries().len());
     bests_text.iter_mut().for_each(|(best, mut text)| {
         let title = titles.0.get(best.0).cloned().unwrap_or_default();
         let record = bests.records.best(&RecordKey {
@@ -518,25 +513,10 @@ fn refresh(
                 )
             },
         );
-        let today = if best.0 == challenge.song {
-            "today  ·  "
-        } else {
-            ""
-        };
-        text.0 = format!("{today}{score}");
+        if text.0 != score {
+            text.0 = score;
+        }
     });
-    challenge_line.0 = titles
-        .0
-        .get(challenge.song)
-        .map(|title| {
-            let done = if practice.log.challenge_done(practice.today) {
-                "  (done!)"
-            } else {
-                ""
-            };
-            format!("{}{done}", challenge.describe(title))
-        })
-        .unwrap_or_default();
     let who = format!("Playing as {}", profile.player.as_str());
     if playing_as.0 != who {
         playing_as.0 = who;

@@ -37,6 +37,14 @@ pub enum Control {
     ToggleLoop,
     /// End a drill (pause panel): back to your own speed, where you are.
     ExitDrill,
+    /// Put the pause panel aside to step through the paused song.
+    Inspect,
+    /// While inspecting: a beat back...
+    InspectEarlier,
+    /// ...or on.
+    InspectLater,
+    /// Done inspecting: the pause panel again.
+    EndInspect,
     ToggleMetronome,
     /// Mute (or unmute) notes played on the MIDI keyboard.
     ToggleMidiEcho,
@@ -48,6 +56,8 @@ pub enum Control {
     PreviousSong,
     NextSong,
     SelectSong(usize),
+    /// Take on the challenge offered on the start screen.
+    StartChallenge,
     /// The start screen's song list, a page at a time: easier songs...
     PreviousSongPage,
     /// ...and harder ones.
@@ -101,6 +111,7 @@ impl Control {
             Self::Listen
             | Self::PreviousSongPage
             | Self::NextSongPage
+            | Self::StartChallenge
             | Self::SetHands(_)
             | Self::SelectSong(_)
             | Self::SelectPlayer(_)
@@ -108,6 +119,10 @@ impl Control {
             | Self::JustPlay
             | Self::LeaveJustPlay
             | Self::ExitDrill
+            | Self::Inspect
+            | Self::InspectEarlier
+            | Self::InspectLater
+            | Self::EndInspect
             | Self::NewPlayer
             | Self::OpenMenu
             | Self::ToggleSettings
@@ -132,6 +147,14 @@ impl Control {
             // The pause panel: minors, as the song list (never shown with it)
             // uses.
             Self::Restart => ChordKey::minor(P::C),
+            // Free on the pause panel since Next song left it.
+            Self::Inspect => ChordKey::major(P::G),
+            // Inspecting, only these show: sus4s, which tunes hardly play,
+            // so trying out the passage doesn't press them. Back and on as
+            // Slower and Faster (never shown with them).
+            Self::InspectEarlier => ChordKey::sus4(P::F),
+            Self::InspectLater => ChordKey::sus4(P::G),
+            Self::EndInspect => ChordKey::sus4(P::C),
             // The settings panel, shown with the song list on the start
             // screen, so not minors. Slower sits below faster, as F sits
             // below G.
@@ -158,6 +181,8 @@ impl Control {
             Self::StartDrill => ChordKey::sus4(P::D),
             Self::Back => ChordKey::diminished(P::B),
             Self::SelectPlayer(i) => return PLAYER_CHORDS.get(i).copied(),
+            // Not otherwise on the start screen (the results card's drill).
+            Self::StartChallenge => ChordKey::major(P::F),
             // Song pages: sus4s, as Slower and Faster step the speed.
             Self::PreviousSongPage => ChordKey::sus4(P::C),
             Self::NextSongPage => ChordKey::sus4(P::D),
@@ -194,7 +219,7 @@ impl Control {
     }
 
     /// Every command without a parameter.
-    const PLAIN: [Self; 31] = [
+    const PLAIN: [Self; 36] = [
         Self::TogglePlay,
         Self::Restart,
         Self::SeekBack,
@@ -206,6 +231,10 @@ impl Control {
         Self::CycleHands,
         Self::ToggleLoop,
         Self::ExitDrill,
+        Self::Inspect,
+        Self::InspectEarlier,
+        Self::InspectLater,
+        Self::EndInspect,
         Self::ToggleMetronome,
         Self::ToggleAchievements,
         Self::ToggleSightReading,
@@ -218,6 +247,7 @@ impl Control {
         Self::NextSong,
         Self::PreviousSongPage,
         Self::NextSongPage,
+        Self::StartChallenge,
         Self::Listen,
         Self::OpenMenu,
         Self::OpenPlayers,

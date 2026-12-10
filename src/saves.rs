@@ -55,6 +55,7 @@ pub enum SaveFile {
     Achievements,
     Practice,
     Settings,
+    Challenges,
 }
 
 impl SaveFile {
@@ -64,6 +65,7 @@ impl SaveFile {
             Self::Achievements => "achievements.txt",
             Self::Practice => "practice.tsv",
             Self::Settings => "settings.txt",
+            Self::Challenges => "challenges.tsv",
         }
     }
 }

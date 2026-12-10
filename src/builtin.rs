@@ -7,7 +7,7 @@ use crate::error::Error;
 use crate::song::{Beats, Hand, Song, Tempo, bar_beats, parse_voice};
 
 /// In playlist order: easiest first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, clap::ValueEnum)]
 pub enum BuiltinSong {
     Mary,
     Twinkle,
@@ -113,6 +113,10 @@ impl BuiltinSong {
             Self::Minuet => &MINUET,
             Self::FurElise => &FUR_ELISE,
         }
+    }
+
+    pub fn title(self) -> &'static str {
+        self.score().title
     }
 
     pub fn difficulty(self) -> Difficulty {

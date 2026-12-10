@@ -480,7 +480,10 @@ fn f5_shows_the_achievement_gallery() {
     assert!(text.contains("ACHIEVEMENTS 1/13"), "{text}");
     assert!(text.contains("[x] Unbroken"), "{text}");
     assert!(text.contains("[ ] S Rank"), "{text}");
-    assert_eq!(text.lines().count(), 1 + Achievement::ALL.len());
+    // The achievements, then a blank line and the recent challenges.
+    let achievements = text.split("\n\n").next().unwrap_or_default();
+    assert_eq!(achievements.lines().count(), 1 + Achievement::ALL.len());
+    assert!(text.contains("No challenges finished yet."), "{text}");
     h.tap(KeyCode::F5);
     assert!(!gallery(&mut h).1);
 }
@@ -597,80 +600,15 @@ fn imperfect_bars_pass_quietly() {
 }
 
 #[test]
-fn todays_challenge_is_listed_and_completing_it_is_announced() {
-    use keybard::app::practice::Practice;
-    use keybard::app::songs::{Playlist, SongSource};
-    use keybard::builtin::BuiltinSong;
-    use keybard::challenge::for_day;
-    let songs = [BuiltinSong::Twinkle, BuiltinSong::Scale];
-    let today = keybard::streak::Day::today();
-    let pick = for_day(today, songs.len()).song;
-    let mut h = Harness::build(Options {
-        song: songs[pick].load().unwrap(),
-        run: Run::Play,
-        settings: Settings {
-            wait: Wait::Off,
-            ..Settings::default()
-        },
-        midi_input: MidiInput::Disabled,
-        backend: Backend::Headless,
-        logging: Logging::Disabled,
-        player: Player::Autopilot,
-        saves: Saves::memory(),
-        loop_from: None,
-        playlist: Playlist::new(
-            songs.iter().map(|b| SongSource::Builtin(*b)).collect(),
-            pick,
-        ),
-        screen: keybard::app::menu::Screen::Song,
-    });
-    assert_eq!(h.world().resource::<Practice>().today, today);
-    while h.transport().state != PlayState::Finished {
-        h.app.update();
-    }
-    h.frames(2);
-    assert!(matches!(
-        h.world().resource::<LastResult>().challenge,
-        ChallengeOutcome::Completed { .. }
-    ));
-    let texts: Vec<String> = {
-        let mut q = h.world().query::<&Text>();
-        q.iter(h.app.world()).map(|t| t.0.clone()).collect()
-    };
-    assert!(
-        texts.iter().any(|t| t == "DAILY CHALLENGE COMPLETE!"),
-        "{texts:?}"
-    );
-
-    // Again the same day: remembered, not re-celebrated.
-    h.tap(KeyCode::Space);
+fn a_run_without_a_challenge_has_no_challenge_outcome() {
+    let mut h = Harness::with(song(), PlayMode::Play, Player::Autopilot, Saves::memory());
     while h.transport().state != PlayState::Finished {
         h.app.update();
     }
     h.frames(2);
     assert_eq!(
         h.world().resource::<LastResult>().challenge,
-        ChallengeOutcome::AlreadyDone
-    );
-    // The start screen remembers it too.
-    h.tap(KeyCode::Escape);
-    assert!(
-        h.ui_texts().iter().any(|t| t.contains("(done!)")),
-        "{:?}",
-        h.ui_texts()
-    );
-}
-
-#[test]
-fn other_songs_dont_complete_the_challenge() {
-    let mut h = Harness::with(song(), PlayMode::Play, Player::Autopilot, Saves::memory());
-    while h.transport().state != PlayState::Finished {
-        h.app.update();
-    }
-    h.frames(2);
-    assert!(
-        h.world().resource::<LastResult>().challenge == ChallengeOutcome::NotMet,
-        "no playlist, no challenge"
+        ChallengeOutcome::None
     );
 }
 

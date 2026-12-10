@@ -147,7 +147,7 @@ fn cache_titles(playlist: Res<Playlist>, mut titles: ResMut<Titles>) {
     clippy::too_many_arguments,
     reason = "a song switch touches every piece of state"
 )]
-fn switch(
+pub(super) fn switch(
     mut commands: Commands,
     mut controls: MessageReader<Control>,
     mut playlist: ResMut<Playlist>,

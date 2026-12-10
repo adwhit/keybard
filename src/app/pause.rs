@@ -1,7 +1,7 @@
 //! Pausing without leaving the piano. Three neighbouring keys held together
 //! (C, C#, D, say) pause the song, and do it again to carry on. While
-//! paused, a panel appears over the song with Resume, Restart (and, in a
-//! drill, Exit drill) and the settings panel, each button with the chord that presses it, so speed,
+//! paused, a panel appears over the song with Resume, Restart, Inspect
+//! (see [`super::inspect`]; and, in a drill, Exit drill) and the settings panel, each button with the chord that presses it, so speed,
 //! mode, hands and the rest can all be changed from the keys.
 //!
 //! The cluster's own notes would otherwise count as wrong notes. Before
@@ -15,10 +15,10 @@ use tracing::info;
 
 use super::controls::Control;
 use super::input::{KeyEdge, NoteInput};
+use super::inspect::Inspect;
 use super::menu::Screen;
 use super::section::SectionLoop;
 use super::settings_panel::{row, spawn_settings_panel};
-use super::songs::Playlist;
 use super::transport::{PlayState, Transport};
 use super::widgets::{button, panel_title};
 use super::{Judge, Phase, fonts, palette};
@@ -113,8 +113,7 @@ struct DrillOnly;
 const HINT: &str =
     "Hold three neighbouring keys (C C# D) again to carry on, or play a button's chord";
 
-fn spawn_panel(mut commands: Commands, playlist: Res<Playlist>) {
-    let several_songs = playlist.entries().len() > 1;
+fn spawn_panel(mut commands: Commands) {
     commands
         .spawn((
             PausePanel,
@@ -155,10 +154,10 @@ fn spawn_panel(mut commands: Commands, playlist: Res<Playlist>) {
                     card.spawn(row(())).with_children(|actions| {
                         actions.spawn(button(Control::TogglePlay, "Resume", 20.0));
                         actions.spawn(button(Control::Restart, "Restart", 16.0));
+                        actions.spawn(button(Control::Inspect, "Inspect", 16.0));
                         actions.spawn((DrillOnly, button(Control::ExitDrill, "Exit drill", 16.0)));
-                        if several_songs {
-                            actions.spawn(button(Control::NextSong, "Next song", 16.0));
-                        }
+                        // No "Next song": too easy to hit by mistake. PgDn
+                        // and the Song menu still switch songs.
                         actions.spawn(button(Control::OpenMenu, "Start screen", 16.0));
                     });
                     spawn_settings_panel(card, Display::Flex);
@@ -177,10 +176,13 @@ fn show(
     screen: Res<Screen>,
     transport: Res<Transport>,
     section: Res<SectionLoop>,
+    inspect: Res<Inspect>,
     mut panel: Single<&mut Visibility, With<PausePanel>>,
     mut drill_only: DrillButtons,
 ) {
-    let paused = *screen == Screen::Song && transport.state == PlayState::Paused;
+    // Inspecting puts the panel aside.
+    let paused =
+        *screen == Screen::Song && transport.state == PlayState::Paused && !inspect.is_on();
     panel.set_if_neq(if paused {
         Visibility::Inherited
     } else {

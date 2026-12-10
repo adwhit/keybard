@@ -15,12 +15,12 @@ use crate::performance::{Insights, Score, Timing};
 use crate::practice::weakest_section;
 use crate::records::{RecordKey, Records, Submission};
 
+use super::challenge::{Attempt, Challenges, settle, spawn_success};
 use super::falling::View;
 use super::practice::Practice;
 use super::section::LOOP_BARS;
-use super::songs::Playlist;
 use super::songs::SongScoped;
-use crate::challenge::for_day;
+use crate::challenge::{Challenge, HISTORY, Status};
 
 /// Where personal bests live.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,16 +58,19 @@ pub struct LastResult {
     pub challenge: ChallengeOutcome,
 }
 
-/// How a finished run relates to today's challenge.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a finished run went against the challenge being played.
+#[derive(Debug, Clone, PartialEq)]
 pub enum ChallengeOutcome {
-    NotMet,
-    /// Completed for the first time today; the challenge streak so far.
+    /// No challenge taken on.
+    None,
+    /// Beaten; the days-in-a-row streak so far.
     Completed {
+        challenge: Challenge,
         streak: u32,
     },
-    /// Met again after already completing it today.
-    AlreadyDone,
+    NotMet,
+    /// Played on other settings than it asks for.
+    OffTerms,
 }
 
 /// One cell of the per-bar accuracy strip on the results card.
@@ -193,7 +196,8 @@ fn record_finish(
     mut unlocked: ResMut<Unlocked>,
     mut practice: ResMut<Practice>,
     view: Res<View>,
-    playlist: Res<Playlist>,
+    attempt: Res<Attempt>,
+    mut challenges: ResMut<Challenges>,
     mut was_finished: Local<bool>,
 ) {
     let finished = transport.state == PlayState::Finished;
@@ -230,23 +234,18 @@ fn record_finish(
                 warn!(%err, "could not save achievements");
             }
         }
-        let met = !playlist.entries().is_empty()
-            && for_day(practice.today, playlist.entries().len()).is_met_by(
-                playlist.current(),
+        let challenge = settle(
+            &attempt,
+            &mut challenges,
+            &mut practice,
+            (
+                &run.score,
                 transport.mode(),
-                run.score.grade(),
-            );
-        let today = practice.today;
-        let challenge = match (met, met && practice.log.complete_challenge(today)) {
-            (false, _) => ChallengeOutcome::NotMet,
-            (true, true) => {
-                practice.persist();
-                ChallengeOutcome::Completed {
-                    streak: practice.log.challenge_streak(today),
-                }
-            }
-            (true, false) => ChallengeOutcome::AlreadyDone,
-        };
+                transport.speed,
+                judge.0.hands(),
+                *view,
+            ),
+        );
         let bars = judge.0.bar_accuracy(&song.0);
         let weakest = weakest_section(&bars, usize::from(LOOP_BARS)).map(|i| i as u32 + 1);
         commands.insert_resource(LastResult {
@@ -347,11 +346,31 @@ fn lay_out_settings(
 
 fn refresh_gallery(
     unlocked: Res<Unlocked>,
+    challenges: Res<Challenges>,
     mut gallery: Single<(&mut Text, &Visibility), With<AchievementGallery>>,
 ) {
     let (text, visibility) = &mut *gallery;
     if **visibility != Visibility::Hidden {
-        let wanted = unlocked.achievements.gallery();
+        let recent: Vec<String> = challenges
+            .log
+            .recent()
+            .map(|e| {
+                let mark = match e.status {
+                    Status::Done => "[x]",
+                    Status::Lapsed | Status::Open => "[ ]",
+                };
+                format!("{mark} {}", e.challenge.describe())
+            })
+            .collect();
+        let history = if recent.is_empty() {
+            "No challenges finished yet.".to_owned()
+        } else {
+            recent.join("\n")
+        };
+        let wanted = format!(
+            "{}\n\nLast {HISTORY} challenges (newest first):\n{history}",
+            unlocked.achievements.gallery()
+        );
         if text.0 != wanted {
             text.0 = wanted;
         }
@@ -375,7 +394,13 @@ fn show_card(
         cards.iter().for_each(|e| commands.entity(e).despawn());
         // Each new card starts with its settings put away.
         settings.set_if_neq(ResultsSettings::Hidden);
-        spawn_card(&mut commands, &result, &practice, &unlocked);
+        match &result.challenge {
+            // A beaten challenge gets its own card.
+            ChallengeOutcome::Completed { challenge, streak } => {
+                spawn_success(&mut commands, challenge, *streak, &result.score);
+            }
+            _ => spawn_card(&mut commands, &result, &practice, &unlocked),
+        }
     }
 }
 
@@ -541,26 +566,23 @@ fn spawn_results(
         text(full_combo, 18.0, palette::timing(Timing::Perfect)),
     );
     match result.challenge {
-        ChallengeOutcome::Completed { streak } => {
-            detail(card, text("DAILY CHALLENGE COMPLETE!", 18.0, palette::FIRE));
-            if streak > 1 {
-                detail(
-                    card,
-                    text(
-                        format!("{streak}-day challenge streak"),
-                        14.0,
-                        palette::FIRE,
-                    ),
-                );
-            }
-        }
-        ChallengeOutcome::AlreadyDone => {
-            detail(
-                card,
-                text("Daily challenge already done today", 13.0, palette::HUD_DIM),
-            );
-        }
-        ChallengeOutcome::NotMet => {}
+        ChallengeOutcome::NotMet => detail(
+            card,
+            text(
+                "Challenge not beaten yet  ·  Play again to retry",
+                14.0,
+                palette::FIRE,
+            ),
+        ),
+        ChallengeOutcome::OffTerms => detail(
+            card,
+            text(
+                "Challenge not counted: played on other settings",
+                13.0,
+                palette::HUD_DIM,
+            ),
+        ),
+        ChallengeOutcome::None | ChallengeOutcome::Completed { .. } => {}
     }
     card.spawn(text(format!("{}", score.points), 36.0, palette::HUD_TEXT));
     card.spawn(text(banner, 18.0, palette::timing(Timing::Great)));

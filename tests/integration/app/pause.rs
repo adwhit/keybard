@@ -166,3 +166,121 @@ fn restart_from_the_panel_starts_over() {
     assert!(h.time().0 < 0.0, "back to the count-in");
     assert_eq!(h.score().combo, 0);
 }
+
+#[test]
+fn the_pause_panel_has_no_next_song_button() {
+    use clap::ValueEnum;
+    use keybard::app::menu::Screen;
+    use keybard::app::songs::{Playlist, SongSource};
+    use keybard::builtin::BuiltinSong;
+    // Several songs loaded: it was too easy to skip one by mistake.
+    let book: Vec<SongSource> = BuiltinSong::value_variants()
+        .iter()
+        .map(|b| SongSource::Builtin(*b))
+        .collect();
+    let mut h = Harness::build(Options {
+        song: BuiltinSong::Mary.load().unwrap(),
+        run: Run::Play,
+        settings: Settings::default(),
+        midi_input: MidiInput::Disabled,
+        backend: Backend::Headless,
+        logging: Logging::Disabled,
+        player: Player::Human,
+        saves: Saves::memory(),
+        loop_from: None,
+        playlist: Playlist::new(book, 0),
+        screen: Screen::Song,
+    });
+    h.frames(5);
+    h.tap(KeyCode::Space);
+    assert!(h.has_button(Control::Restart), "paused");
+    assert!(!h.has_button(Control::NextSong));
+}
+
+/// Paused mid-song (at 0.5 s; a beat is a second), then Inspect.
+fn inspecting() -> Harness {
+    let mut h = paused_mid_song();
+    release(&mut h, &CLUSTER);
+    assert!(h.has_button(Control::Inspect), "on the pause panel");
+    play(&mut h, Control::Inspect);
+    h
+}
+
+#[test]
+fn inspect_hides_the_panel_and_steps_through_the_song_a_beat_at_a_time() {
+    let mut h = inspecting();
+    assert!(
+        !h.has_button(Control::Restart),
+        "the pause panel is out of the way"
+    );
+    assert!(h.has_button(Control::InspectEarlier));
+    assert!(h.has_button(Control::InspectLater));
+    assert!(h.has_button(Control::EndInspect));
+    assert!(
+        h.ui_texts().iter().any(|t| t.starts_with("INSPECTING")),
+        "{:?}",
+        h.ui_texts()
+    );
+    let at = |h: &mut Harness| (h.time().0 * 1000.0).round() / 1000.0;
+    // Onto the next beat, and the next...
+    play(&mut h, Control::InspectLater);
+    assert_eq!(at(&mut h), 1.0);
+    play(&mut h, Control::InspectLater);
+    assert_eq!(at(&mut h), 2.0);
+    // ...and back, beat by beat, into the count-in and no further.
+    play(&mut h, Control::InspectEarlier);
+    assert_eq!(at(&mut h), 1.0);
+    (0..10).for_each(|_| play(&mut h, Control::InspectEarlier));
+    let start = h.transport().start.0;
+    assert_eq!(at(&mut h), start);
+    // Still paused all along; time doesn't run while you look.
+    assert_eq!(h.transport().state, PlayState::Paused);
+    h.frames(30);
+    assert_eq!(at(&mut h), start);
+    // Arrow keys still jump further.
+    h.tap(KeyCode::ArrowRight);
+    assert!(at(&mut h) > start + 4.0);
+}
+
+#[test]
+fn done_inspecting_brings_back_the_pause_panel_where_you_looked() {
+    let mut h = inspecting();
+    play(&mut h, Control::InspectLater);
+    play(&mut h, Control::EndInspect);
+    assert!(h.has_button(Control::Restart), "the pause panel again");
+    assert!(!h.has_button(Control::InspectLater));
+    assert!(
+        (h.time().0 - 1.0).abs() < 1e-3,
+        "Resume carries on from here"
+    );
+    assert_eq!(h.transport().state, PlayState::Paused);
+}
+
+#[test]
+fn you_can_play_while_inspecting_without_it_counting() {
+    let mut h = inspecting();
+    let before = h.world().resource::<Judge>().0.score().clone();
+    h.midi(64, KeyEdge::Down);
+    assert!(h.tones().iter().any(|t| t.note.value() == 64), "it sounds");
+    h.midi(64, KeyEdge::Up);
+    // Even the chords of buttons that aren't showing do nothing.
+    play(&mut h, Control::Restart);
+    play(&mut h, Control::TogglePlay);
+    assert_eq!(h.transport().state, PlayState::Paused);
+    assert!(h.has_button(Control::InspectLater), "still inspecting");
+    assert_eq!(h.world().resource::<Judge>().0.score(), &before);
+}
+
+#[test]
+fn carrying_on_ends_the_inspection() {
+    let mut h = inspecting();
+    hold(&mut h, &CLUSTER);
+    h.frames(2);
+    release(&mut h, &CLUSTER);
+    assert_eq!(h.transport().state, PlayState::Playing);
+    assert!(!h.has_button(Control::InspectLater));
+    // The next pause is a plain pause.
+    h.tap(KeyCode::Space);
+    assert!(h.has_button(Control::Restart));
+    assert!(!h.has_button(Control::InspectLater));
+}

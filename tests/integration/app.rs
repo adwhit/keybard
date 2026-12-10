@@ -320,6 +320,7 @@ fn playlist_harness(mode: PlayMode) -> Harness {
 }
 
 mod book;
+mod challenge;
 mod drill;
 mod just_play;
 mod menu;

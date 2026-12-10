@@ -10,6 +10,7 @@
 mod audio;
 mod autopilot;
 pub mod book;
+pub mod challenge;
 pub mod controls;
 #[cfg(target_os = "macos")]
 mod display_activity;
@@ -21,6 +22,7 @@ mod frame_pacing;
 pub mod heat;
 pub mod hud;
 pub mod input;
+pub mod inspect;
 mod just_play;
 pub mod menu;
 #[cfg(target_os = "macos")]
@@ -317,7 +319,9 @@ pub fn build(options: Options) -> App {
         ))
         .add_plugins((
             menu::plugin(options.screen),
+            challenge::plugin(profile.store(SaveFile::Challenges)),
             pause::plugin,
+            inspect::plugin,
             settings_panel::plugin,
             widgets::plugin,
             book::plugin,

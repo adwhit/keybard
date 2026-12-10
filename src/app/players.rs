@@ -11,6 +11,7 @@ use bevy::prelude::*;
 use tracing::{info, warn};
 
 use super::book::ChordBook;
+use super::challenge::{Attempt, Challenges};
 use super::controls::{Control, ReadControls, Typing};
 use super::falling::{BarLabels, View};
 use super::input::MidiEcho;
@@ -257,6 +258,7 @@ struct Switch<'w> {
     bests: ResMut<'w, Bests>,
     unlocked: ResMut<'w, Unlocked>,
     practice: ResMut<'w, Practice>,
+    challenges: ResMut<'w, Challenges>,
     transport: ResMut<'w, Transport>,
     judge: ResMut<'w, Judge>,
     view: ResMut<'w, View>,
@@ -286,6 +288,7 @@ impl Switch<'_> {
         *self.bests = Bests::open(profile.store(SaveFile::Bests));
         *self.unlocked = Unlocked::open(profile.store(SaveFile::Achievements));
         self.practice.switch(profile.store(SaveFile::Practice));
+        *self.challenges = Challenges::open(profile.store(SaveFile::Challenges));
         let settings = profile.saves.load_settings(&profile.player);
         self.transport.wait = settings.wait;
         self.transport.speed = settings.speed;
@@ -344,15 +347,16 @@ fn gather(
     labels: BarLabels,
     echo: MidiEcho,
     song: &ActiveSong,
-    section: &SectionLoop,
+    (section, attempt): (&SectionLoop, &Attempt),
     chord_book: BTreeSet<(usize, Inversion)>,
 ) -> Settings {
+    // A challenge's settings are its own, never saved; nor a drill's speed.
+    let yours = attempt.yours();
     Settings {
-        wait: transport.wait,
-        hands: judge.0.hands(),
-        // A drill's speed is its own, never saved.
-        speed: section.your_speed(transport),
-        sight_reading: view == View::SightReading,
+        wait: yours.map_or(transport.wait, |y| y.wait),
+        hands: yours.map_or_else(|| judge.0.hands(), |y| y.hands),
+        speed: yours.map_or_else(|| section.your_speed(transport), |y| y.speed),
+        sight_reading: yours.map_or(view, |y| y.view) == View::SightReading,
         metronome: metronome == Metronome::On,
         labels,
         midi_muted: echo == MidiEcho::Mute,
@@ -375,6 +379,7 @@ fn save_settings(
     song: Res<ActiveSong>,
     book: Res<ChordBook>,
     section: Res<SectionLoop>,
+    attempt: Res<Attempt>,
     mut saved: Local<Option<(PlayerName, Settings)>>,
 ) {
     let now = gather(
@@ -385,7 +390,7 @@ fn save_settings(
         *labels,
         *echo,
         &song,
-        &section,
+        (&section, &attempt),
         book.progress(),
     );
     let changed = saved
