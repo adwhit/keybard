@@ -329,6 +329,8 @@ fn full_arrangements_are_harder_and_play_triads() {
                 >= 3
         });
         assert!(triad, "{full:?} has no triads");
+        // Fuller, not slower: the same tune at the same tempo.
+        assert_eq!(song.tempo, simple.tempo, "{full:?}");
     });
 }
 

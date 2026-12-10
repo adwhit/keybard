@@ -10,7 +10,7 @@ use super::{Difficulty, Score};
 pub(super) const ODE_TO_JOY: Score = Score {
     difficulty: Difficulty::of(2),
     title: "Ode to Joy (Beethoven)",
-    bpm: 100.0,
+    bpm: 116.0,
     beats_per_bar: 4,
     beam_group: 1.0,
     // Fingering: the right hand stays in C position (thumb on middle C),
@@ -143,7 +143,7 @@ pub(super) const MINUET: Score = Score {
 pub(super) const JINGLE_BELLS: Score = Score {
     difficulty: Difficulty::of(3),
     title: "Jingle Bells, chorus (Pierpont)",
-    bpm: 132.0,
+    bpm: 144.0,
     beats_per_bar: 4,
     beam_group: 1.0,
     // Fingering: the right hand stays in C position (thumb on middle C).
@@ -167,7 +167,7 @@ pub(super) const JINGLE_BELLS: Score = Score {
 pub(super) const MARY: Score = Score {
     title: "Mary Had a Little Lamb",
     difficulty: Difficulty::of(1),
-    bpm: 100.0,
+    bpm: 116.0,
     beats_per_bar: 4,
     beam_group: 1.0,
     // Fingering: right hand in C position (thumb on middle C); the left
@@ -211,7 +211,7 @@ pub(super) const AU_CLAIR_DE_LA_LUNE: Score = Score {
 pub(super) const LONDON_BRIDGE: Score = Score {
     title: "London Bridge",
     difficulty: Difficulty::of(2),
-    bpm: 108.0,
+    bpm: 120.0,
     beats_per_bar: 4,
     beam_group: 1.0,
     // Fingering: thumb on D, so the pinky reaches the A; the thumb steps
@@ -237,7 +237,7 @@ pub(super) const LONDON_BRIDGE: Score = Score {
 pub(super) const FRERE_JACQUES: Score = Score {
     title: "Frere Jacques",
     difficulty: Difficulty::of(3),
-    bpm: 100.0,
+    bpm: 112.0,
     beats_per_bar: 4,
     beam_group: 1.0,
     // Fingering: C position, then thumb on D for "G A G F E C", and thumb
@@ -255,11 +255,11 @@ pub(super) const FRERE_JACQUES: Score = Score {
     ",
 };
 
-/// Beat = eighth note: 6/8, beamed in threes.
+/// Beat = eighth note: 6/8, beamed in threes (198 is a dotted quarter at 66).
 pub(super) const ROW_YOUR_BOAT: Score = Score {
     title: "Row, Row, Row Your Boat",
     difficulty: Difficulty::of(3),
-    bpm: 168.0,
+    bpm: 198.0,
     beats_per_bar: 6,
     beam_group: 3.0,
     // Fingering: C position; "merrily" moves the thumb to G (C C C on the
@@ -286,7 +286,7 @@ pub(super) const ROW_YOUR_BOAT: Score = Score {
 pub(super) const SAINTS: Score = Score {
     title: "When the Saints Go Marching In",
     difficulty: Difficulty::of(3),
-    bpm: 120.0,
+    bpm: 160.0,
     beats_per_bar: 4,
     beam_group: 1.0,
     // Fingering: the right hand never leaves C position.
@@ -345,7 +345,7 @@ pub(super) const AMAZING_GRACE: Score = Score {
 pub(super) const TWINKLE_FULL: Score = Score {
     title: "Twinkle, Twinkle, full arrangement",
     difficulty: Difficulty::of(4),
-    bpm: 100.0,
+    bpm: 110.0,
     beats_per_bar: 4,
     beam_group: 1.0,
     right: "
@@ -377,7 +377,7 @@ pub(super) const TWINKLE_FULL: Score = Score {
 pub(super) const LULLABY: Score = Score {
     title: "Lullaby (Brahms)",
     difficulty: Difficulty::of(5),
-    bpm: 69.0,
+    bpm: 76.0,
     beats_per_bar: 3,
     beam_group: 1.0,
     // Fingering: no settled teaching fingering; this keeps five-finger
@@ -408,7 +408,7 @@ pub(super) const LULLABY: Score = Score {
 pub(super) const ODE_TO_JOY_FULL: Score = Score {
     title: "Ode to Joy, full arrangement",
     difficulty: Difficulty::of(5),
-    bpm: 96.0,
+    bpm: 116.0,
     beats_per_bar: 4,
     beam_group: 1.0,
     right: "
@@ -451,7 +451,7 @@ pub(super) const ODE_TO_JOY_FULL: Score = Score {
 pub(super) const JINGLE_BELLS_FULL: Score = Score {
     title: "Jingle Bells, full arrangement",
     difficulty: Difficulty::of(5),
-    bpm: 132.0,
+    bpm: 144.0,
     beats_per_bar: 4,
     beam_group: 1.0,
     right: "
