@@ -1,0 +1,116 @@
+//! Frame pacing: a steady clock for smooth motion.
+//!
+//! With vsync every frame is shown for exactly one display refresh, but the
+//! moments the app wakes to make them wander: at 60 Hz, 11 ms after the last
+//! one, then 24 ms, then 15 ms. Moving the song on by those raw times makes
+//! the falling notes step unevenly between evenly spaced refreshes, which
+//! reads as judder. The pacer instead moves time on by whole refreshes: one
+//! per frame, more only when a refresh was clearly missed, nudging gently
+//! back towards the real clock so it never drifts.
+
+use std::time::Duration;
+
+/// What the display is assumed to run at until the pacer has learnt better.
+const DEFAULT_INTERVAL: f32 = 1.0 / 60.0;
+/// How quickly the refresh interval is learnt, once past the first frames.
+const LEARN: f32 = 0.01;
+/// Frames averaged outright before settling to [`LEARN`], and how many
+/// frames' worth the default counts for, so one odd early frame can't throw
+/// it.
+const WARM_UP_FRAMES: f32 = 100.0;
+const PRIOR_FRAMES: f32 = 10.0;
+/// How quickly the usual frame period follows the frames.
+const FOLLOW: f32 = 0.2;
+/// Only this many refreshes off is a frame surely short of (or over) the
+/// usual number. A late frame alone isn't: the next usually comes early to
+/// make up for it.
+const CLEARLY_OFF: f32 = 1.5;
+/// The share of the gap to the real clock made up each frame...
+const CATCH_UP: f32 = 0.05;
+/// ...but never more than this a frame (2% at 60 Hz): unnoticeable.
+const MAX_NUDGE: f32 = 0.0003;
+/// Running this many refreshes ahead of the real clock is let go rather than
+/// slowly paid back: everything runs off the paced clock, so only its rate
+/// matters.
+const MAX_AHEAD: f32 = 3.0;
+/// A stall this long (a hidden window, loading) is taken in one step.
+const STALL: f32 = 0.25;
+
+#[derive(Debug, Clone)]
+pub struct FramePacer {
+    /// The display's refresh interval, in seconds, as learnt.
+    interval: f32,
+    /// Frames seen while learning it.
+    frames: f32,
+    /// How long frames have been taking lately: one refresh, or two on a
+    /// machine that can't keep up.
+    period: f32,
+    /// Real time not yet passed on (negative when running ahead).
+    behind: f32,
+}
+
+impl Default for FramePacer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FramePacer {
+    pub fn new() -> Self {
+        Self {
+            interval: DEFAULT_INTERVAL,
+            frames: PRIOR_FRAMES,
+            period: DEFAULT_INTERVAL,
+            behind: 0.0,
+        }
+    }
+
+    /// The display's refresh interval, as learnt so far.
+    pub fn interval(&self) -> Duration {
+        Duration::from_secs_f32(self.interval)
+    }
+
+    /// How far to move time on for a frame that came `raw` after the last.
+    pub fn step(&mut self, raw: Duration) -> Duration {
+        let raw = raw.as_secs_f32();
+        self.learn(raw);
+        self.behind += raw;
+        if self.behind > STALL {
+            let all = std::mem::take(&mut self.behind);
+            return Duration::from_secs_f32(all);
+        }
+        self.period += (raw - self.period) * FOLLOW;
+        let interval = self.interval;
+        let usual = (self.period / interval).round().max(1.0);
+        let owed = self.behind / interval;
+        let refreshes = if owed >= usual + CLEARLY_OFF {
+            usual + 1.0
+        } else if owed <= usual - CLEARLY_OFF {
+            (usual - 1.0).max(1.0)
+        } else {
+            usual
+        };
+        let whole = refreshes * interval;
+        let nudge = ((self.behind - whole) * CATCH_UP).clamp(-MAX_NUDGE, MAX_NUDGE);
+        let step = whole + nudge;
+        self.behind = (self.behind - step).max(-MAX_AHEAD * interval);
+        Duration::from_secs_f32(step)
+    }
+
+    /// Under vsync frames average one refresh apart, so the interval is
+    /// their mean. Stalls, missed refreshes and doubled-up frames say
+    /// nothing about it.
+    fn learn(&mut self, raw: f32) {
+        if !(0.4 * self.interval..1.6 * self.interval).contains(&raw) {
+            return;
+        }
+        self.frames += 1.0;
+        // Warming up: a plain average, so a 120 Hz display is found fast.
+        let rate = if self.frames <= WARM_UP_FRAMES {
+            1.0 / self.frames
+        } else {
+            LEARN
+        };
+        self.interval += (raw - self.interval) * rate;
+    }
+}

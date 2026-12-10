@@ -17,6 +17,7 @@ pub mod drill;
 pub mod effects;
 pub mod falling;
 pub mod fonts;
+mod frame_pacing;
 pub mod heat;
 pub mod hud;
 pub mod input;
@@ -329,7 +330,7 @@ pub fn build(options: Options) -> App {
     }
     match options.backend {
         Backend::Windowed => {
-            app.add_plugins(audio::plugin);
+            app.add_plugins((audio::plugin, frame_pacing::plugin));
             #[cfg(target_os = "macos")]
             app.add_plugins((menubar::plugin, display_activity::plugin));
         }

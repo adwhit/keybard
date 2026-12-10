@@ -482,6 +482,9 @@ Layout:
 - `src/synth.rs`: modelled piano voice (pure sample generation); `strings.rs` holds the string physics, `tables.rs` the per-key data borrowed from Faust-STK (STK 4.3 licence, MIT style) and DDSP-Piano (Apache-2.0), `soundboard.rs` the body and `room.rs` the reverb
 - `src/render.rs`: offline song mixdown to WAV
 - `src/practice.rs`: loop regions for drilling sections
+- `src/pacing.rs`: frame pacing: the window's clock moves on by whole display
+  refreshes (learnt from the frames), not by the frames' jittery wake-up
+  times, so the falling notes glide; `src/app/frame_pacing.rs` applies it
 - `src/layout.rs`: screen geometry (key placement, fall and staff coordinates)
 - `src/glyph.rs`: clefs as filled strokes (treble with engraved
   thick-and-thin widths, bass with a broad-nib pen)

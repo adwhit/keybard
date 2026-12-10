@@ -17,6 +17,7 @@ mod midi_file;
 mod midi_port;
 mod music;
 mod notation;
+mod pacing;
 mod performance;
 mod practice;
 mod records;
