@@ -22,9 +22,9 @@ fn play(h: &mut Harness, control: Control) {
     let pitches: Vec<u8> = control
         .chord()
         .unwrap_or_else(|| panic!("{control:?} has a chord"))
-        .pitch_classes()
+        .keys(keybard::chord_keys::Inversion::Root)
         .iter()
-        .map(|pc| 60 + pc.semitone())
+        .map(|n| n.value())
         .collect();
     hold(h, &pitches);
     h.frames(2);

@@ -49,11 +49,13 @@ Window menus covering every keyboard shortcut.
 Buttons can also be pressed by playing a chord, so you never need to leave
 the piano: each one shows its chord in a small yellow badge (Play and Play
 again are C, Listen D, Drill F, Start screen Am, Next song on the pause panel G; songs, hands and
-options have their own). Any octave or inversion works, from a MIDI keyboard
-or the computer keys; release everything before the next chord. While you
-hold keys, the badges of the chords you're heading for turn light blue: hold
-a root (C) and every chord on it lights (C, Cm, Csus4); add another note (E)
-and only the chords with both stay lit. Chords only press buttons that are
+options have their own). Any octave works, from a MIDI keyboard or the
+computer keys, but the root must be the lowest note: inversions don't press
+buttons, so a fumbled C major (C E A) isn't taken for Am. Release everything
+before the next chord. While you hold keys, the badges of the chords you're
+heading for turn light blue: hold a root (C) and every chord on it lights (C,
+Cm, Csus4); add another note above it (E) and only the chords with both stay
+lit. Chords only press buttons that are
 on screen, so mid-song they're just notes. The start
 screen leaves the piano in view and names what you're holding ("You're
 playing Csus4 (no button)").
@@ -488,7 +490,7 @@ Layout:
 - `src/layout.rs`: screen geometry (key placement, fall and staff coordinates)
 - `src/glyph.rs`: clefs as filled strokes (treble with engraved
   thick-and-thin widths, bass with a broad-nib pen)
-- `src/chord_keys.rs`: triads as button shortcuts (any octave or inversion)
+- `src/chord_keys.rs`: triads as button shortcuts (any octave, root position)
   and as chord-book pages, and the three-key pause cluster
 - `src/drill.rs`: the chord book's flash cards (deck, clock, marking,
   favouring misses), shown by `src/app/drill.rs`

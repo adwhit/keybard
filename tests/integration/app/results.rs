@@ -22,9 +22,9 @@ fn play(h: &mut Harness, control: Control) {
     let pitches: Vec<u8> = control
         .chord()
         .unwrap_or_else(|| panic!("{control:?} has a chord"))
-        .pitch_classes()
+        .keys(keybard::chord_keys::Inversion::Root)
         .iter()
-        .map(|pc| 60 + pc.semitone())
+        .map(|n| n.value())
         .collect();
     pitches.iter().for_each(|p| h.midi(*p, KeyEdge::Down));
     h.frames(2);
@@ -152,4 +152,24 @@ fn the_next_results_start_with_settings_put_away() {
         ResultsSettings::Hidden
     );
     assert!(!h.has_button(Control::ToggleMetronome));
+}
+
+#[test]
+fn a_fumbled_play_again_doesnt_go_to_the_start_screen() {
+    use keybard::app::menu::Screen;
+    let mut h = finished();
+    assert!(h.has_button(Control::Play) && h.has_button(Control::OpenMenu));
+    let strike = |h: &mut Harness, pitches: &[u8]| {
+        pitches.iter().for_each(|p| h.midi(*p, KeyEdge::Down));
+        h.frames(2);
+        pitches.iter().for_each(|p| h.midi(*p, KeyEdge::Up));
+        h.frames(2);
+    };
+    // C E A: C major with A for G, which is Am (Start screen) inverted.
+    strike(&mut h, &[60, 64, 69]);
+    assert_eq!(*h.world().resource::<Screen>(), Screen::Song, "still here");
+    assert_eq!(h.transport().state, PlayState::Finished);
+    // The C major meant all along plays again.
+    strike(&mut h, &[60, 64, 67]);
+    assert_eq!(h.transport().state, PlayState::Playing);
 }

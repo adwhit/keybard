@@ -1,5 +1,5 @@
-//! Triads: as shortcuts that "press" a button when played (in any octave
-//! or inversion), and as pages of the chord book.
+//! Triads: as shortcuts that "press" a button when played (in any octave,
+//! root at the bottom), and as pages of the chord book (in any inversion).
 //!
 //! The book holds only major and minor triads, so the book's own buttons
 //! use sus4 and diminished chords: playing a page (or a flash card) can
@@ -170,13 +170,26 @@ impl ChordKey {
         })
     }
 
-    /// Whether the held notes are on the way to this chord: its root is held
-    /// and every held note belongs to it. Holding C hints at C, Cm and
-    /// Csus4; adding E narrows that to C.
+    /// Whether the held notes are on the way to pressing this chord: its
+    /// root is the lowest held note and every held note belongs to it.
+    /// Holding C hints at C, Cm and Csus4; adding E above narrows that to C.
     pub fn is_hinted_by(self, held: &[MidiNote]) -> bool {
         let tones = self.pitch_classes();
-        held.iter().any(|n| n.pitch_class() == self.root)
-            && held.iter().all(|n| tones.contains(&n.pitch_class()))
+        self.root_is_lowest(held) && held.iter().all(|n| tones.contains(&n.pitch_class()))
+    }
+
+    /// Whether the held notes press this chord's button: exactly its notes,
+    /// with the root at the bottom.
+    /// Inversions don't count: a fumbled C major (C E A) is Am's notes,
+    /// and shouldn't press Am's button.
+    pub fn presses(self, held: &[MidiNote]) -> bool {
+        self.matches(held) && self.root_is_lowest(held)
+    }
+
+    fn root_is_lowest(self, held: &[MidiNote]) -> bool {
+        held.iter()
+            .min()
+            .is_some_and(|n| n.pitch_class() == self.root)
     }
 
     /// Whether the held notes are exactly this chord: each of its pitch

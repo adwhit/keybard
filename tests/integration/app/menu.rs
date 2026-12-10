@@ -238,9 +238,9 @@ fn playing_a_chord_presses_its_button() {
     let mut h = on_start_screen();
     let fur_elise = Control::SelectSong(2).chord().unwrap();
     let pitches: Vec<u8> = fur_elise
-        .pitch_classes()
+        .keys(keybard::chord_keys::Inversion::Root)
         .iter()
-        .map(|pc| 60 + pc.semitone())
+        .map(|n| n.value())
         .collect();
     play_chord(&mut h, &pitches);
     assert!(
@@ -250,8 +250,10 @@ fn playing_a_chord_presses_its_button() {
             .title
             .starts_with("Fur Elise")
     );
-    // C major (in second inversion) starts it.
+    // An inverted C major does nothing: C has to be at the bottom.
     play_chord(&mut h, &[55, 60, 64]);
+    assert_eq!(screen(&mut h), Screen::Menu);
+    play_chord(&mut h, &[48, 64, 67]);
     assert_eq!(screen(&mut h), Screen::Song);
     assert_eq!(h.transport().state, PlayState::Playing);
 }
@@ -273,9 +275,9 @@ fn a_held_chord_presses_once() {
     let mut h = on_start_screen();
     let toggle = Control::ToggleSightReading.chord().unwrap();
     let pitches: Vec<u8> = toggle
-        .pitch_classes()
+        .keys(keybard::chord_keys::Inversion::Root)
         .iter()
-        .map(|pc| 60 + pc.semitone())
+        .map(|n| n.value())
         .collect();
     pitches.iter().for_each(|p| h.midi(*p, KeyEdge::Down));
     h.frames(2);

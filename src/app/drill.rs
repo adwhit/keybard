@@ -149,7 +149,7 @@ fn steer(
 fn is_button_chord(notes: &[MidiNote]) -> bool {
     [Control::Back, Control::StartDrill]
         .iter()
-        .any(|c| c.chord().is_some_and(|k| k.matches(notes)))
+        .any(|c| c.chord().is_some_and(|k| k.presses(notes)))
 }
 
 /// Run the clock and mark what's played.

@@ -335,7 +335,7 @@ fn show_held(
     let button_chord = buttons
         .iter()
         .filter(|(_, visible)| visible.get())
-        .any(|(b, _)| b.0.chord().is_some_and(|c| c.matches(&notes)));
+        .any(|(b, _)| b.0.chord().is_some_and(|c| c.presses(&notes)));
     let wanted = describe_held(&notes, button_chord).unwrap_or_default();
     if readout.0 != wanted {
         readout.0 = wanted;

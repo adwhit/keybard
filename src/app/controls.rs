@@ -340,7 +340,7 @@ fn chords(
         .iter()
         .filter(|(_, visible)| visible.get())
         .map(|(button, _)| button.0)
-        .find(|control| control.chord().is_some_and(|c| c.matches(&held)));
+        .find(|control| control.chord().is_some_and(|c| c.presses(&held)));
     if let Some(control) = pressed {
         info!(?control, "chord pressed a button");
         out.write(control);
