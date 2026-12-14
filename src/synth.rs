@@ -4,10 +4,16 @@
 //! share one [`Soundboard`] and a small [`Room`] to play in. Pure sample
 //! generation, no audio I/O.
 
+mod instrument;
+pub use instrument::{Instrument, Preset, SampleError, Voice};
+mod polyphony;
+pub use polyphony::{VoicePool, limit};
 mod room;
 mod soundboard;
 mod strings;
+mod sympathetic;
 mod tables;
+pub use sympathetic::{OpenStrings, Sympathetic};
 
 use std::f32::consts::TAU;
 
@@ -18,7 +24,7 @@ use crate::dynamics::Velocity;
 use crate::music::MidiNote;
 use crate::song::Seconds;
 
-pub const SAMPLE_RATE: u32 = 48_000;
+pub use keybard_clock::SAMPLE_RATE;
 /// How long a note sounds on after it's released, while the dampers work.
 pub const RELEASE: Seconds = Seconds(0.4);
 /// A hammer strike is near-instant; this only keeps the very start smooth.
@@ -151,7 +157,16 @@ impl PianoVoice {
             level: GAIN * velocity.gain(),
             sample: 0,
             held,
-            total: held + samples_in(RELEASE),
+            total: held.saturating_add(samples_in(RELEASE)),
+        }
+    }
+
+    /// Start the normal damper envelope at key-up. Preserve the hammer
+    /// transient even for a very short tap received in a single video frame.
+    pub(crate) fn release_now(&mut self) {
+        if self.sample <= self.held {
+            self.held = self.sample.max(samples_in(Seconds(0.01))).min(self.held);
+            self.total = self.held + samples_in(RELEASE);
         }
     }
 

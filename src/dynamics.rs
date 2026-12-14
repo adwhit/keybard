@@ -111,11 +111,9 @@ pub fn compare(played: Velocity, marked: Velocity) -> Touch {
 /// Dynamic markings at the start of each bar whose (duration-weighted)
 /// average level differs from the last marking.
 pub fn markings(song: &Song) -> Vec<(Seconds, Dynamic)> {
-    let bar = song.tempo.bar_length().0;
-    let bars = (song.duration().0 / bar).ceil() as usize;
-    (0..bars)
+    (0..song.bar_count())
         .filter_map(|i| {
-            let (from, to) = (i as f32 * bar, (i + 1) as f32 * bar);
+            let (from, to) = (song.bar_start(i).0, song.bar_start(i + 1).0);
             let (weighted, total) = song
                 .notes()
                 .iter()

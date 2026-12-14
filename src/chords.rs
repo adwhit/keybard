@@ -197,14 +197,14 @@ fn fit(weights: &Weights, key: KeySignature) -> Option<String> {
 /// and the left hand's on-beat chord changes (a single-note bass line is
 /// harmonised per bar), so passing notes don't flip chords.
 pub fn progression(song: &Song) -> Vec<(Seconds, String)> {
-    let tempo = song.tempo;
-    let beat = tempo.seconds_per_beat.0;
     let end = song.duration().0;
-    let bar = tempo.bar_length().0;
-    let on_beat = |t: f32| ((t / beat) - (t / beat).round()).abs() < 1e-3;
-    let mut bounds: Vec<f32> = (0..)
-        .map(|i| i as f32 * bar)
-        .take_while(|t| *t < end)
+    let on_beat = |t: f32| {
+        song.beats_between(Seconds(t - 1e-4), Seconds(t + 1e-4))
+            .next()
+            .is_some()
+    };
+    let mut bounds: Vec<f32> = (0..song.bar_count())
+        .map(|i| song.bar_start(i).0)
         .chain(
             song.notes()
                 .iter()

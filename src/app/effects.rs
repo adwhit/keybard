@@ -10,7 +10,7 @@ use super::transport::{CountInTick, Transport};
 use super::{ActiveSong, Feedback, Judge, Keys, Phase, palette};
 use crate::dynamics::Touch;
 use crate::layout;
-use crate::performance::{HIT_WINDOW, Timing};
+use crate::performance::Timing;
 use crate::song::Seconds;
 
 /// Something that fades out and despawns after `lifetime` seconds.
@@ -294,10 +294,9 @@ fn perfect_bars(
     judge: Res<Judge>,
     mut next_bar: Local<usize>,
 ) {
-    let length = song.0.tempo.bar_length().0;
-    // Bars that ended at least a hit window ago.
-    let settled = ((transport.time.0 - HIT_WINDOW.0) / length).floor();
-    let done = if settled < 1.0 { 0 } else { settled as usize };
+    let done = song
+        .0
+        .bar_index(transport.time - judge.0.late_window(transport.speed));
     if done < *next_bar {
         // The clock went back (restart, seek, loop): check those bars again.
         *next_bar = done;

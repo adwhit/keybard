@@ -205,14 +205,11 @@ impl Achievements {
             path: path.to_owned(),
             source,
         };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
         let text: String = self
             .owned
             .iter()
             .map(|a| format!("{}\n", a.slug()))
             .collect();
-        std::fs::write(path, text).map_err(io)
+        crate::saves::write_atomic(path, &text).map_err(io)
     }
 }

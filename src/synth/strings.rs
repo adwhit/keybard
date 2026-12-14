@@ -296,3 +296,8 @@ pub fn modes(note: MidiNote, velocity: Velocity) -> Vec<Mode> {
         .chain(nonlinear::longitudinal(note, force, damp))
         .collect()
 }
+
+/// Stretched frequency for the corresponding sympathetic mode.
+pub(super) fn partial_hz(note: MidiNote, n: f32) -> f32 {
+    n * tuned(note) * (1. + inharmonicity(key(note)) * n * n).sqrt()
+}

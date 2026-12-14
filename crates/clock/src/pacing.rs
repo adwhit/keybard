@@ -34,10 +34,9 @@ const CLEARLY_OFF: f32 = 1.5;
 const CATCH_UP: f32 = 0.05;
 /// ...but never more than this a frame (2% at 60 Hz): unnoticeable.
 const MAX_NUDGE: f32 = 0.0003;
-/// Running this many refreshes ahead of the real clock is let go rather than
-/// slowly paid back: everything runs off the paced clock, so only its rate
-/// matters.
-const MAX_AHEAD: f32 = 3.0;
+/// A burst of redraws can arrive faster than the advertised refresh rate.
+/// Once a whole extra frame is owed, stop borrowing time from future frames.
+const MAX_AHEAD: f32 = 1.0;
 /// A stall this long (a hidden window, loading) is taken in one step.
 const STALL: f32 = 0.25;
 
@@ -117,8 +116,9 @@ impl FramePacer {
         };
         let whole = refreshes * interval;
         let nudge = ((self.behind - whole) * CATCH_UP).clamp(-MAX_NUDGE, MAX_NUDGE);
-        let step = whole + nudge;
-        self.behind = (self.behind - step).max(-MAX_AHEAD * interval);
+        let budget = (self.behind + MAX_AHEAD * interval).max(0.);
+        let step = (whole + nudge).min(budget);
+        self.behind -= step;
         Duration::from_secs_f32(step)
     }
 

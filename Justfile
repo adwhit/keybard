@@ -7,27 +7,31 @@ check: fmt-check lint loc test
 
 # Run all unit and integration tests (headless; no window opens)
 test *ARGS:
-    cargo test {{ARGS}}
+    cargo test --workspace {{ARGS}}
 
 # Fail if any Rust file reaches 1000 lines (AGENTS.md: keep files small)
 loc:
-    @! find src tests -name '*.rs' -exec wc -l {} + | awk '$2 != "total" && $1 >= 1000 {print "too long: " $2 " (" $1 " lines)"; found=1} END {exit !found}'
+    @! find src tests crates -name '*.rs' -exec wc -l {} + | awk '$2 != "total" && $1 >= 1000 {print "too long: " $2 " (" $1 " lines)"; found=1} END {exit !found}'
 
 # Clippy with warnings as errors
 lint:
-    cargo clippy --all-targets -- -D warnings
+    cargo clippy --workspace --all-targets -- -D warnings
 
 # Format the code
 fmt:
-    cargo fmt
+    cargo fmt --all
 
 # Verify formatting without changing files
 fmt-check:
-    cargo fmt --check
+    cargo fmt --all --check
 
 # Start the app in release mode with its defaults
 run:
     cargo run --release
+
+# Tap along on a MIDI keyboard to estimate timing correction
+calibrate *ARGS:
+    cargo run --release -- --calibrate {{ARGS}}
 
 # Play a song in the window. e.g. `just play --song twinkle --mode wait`
 play *ARGS:
@@ -35,7 +39,11 @@ play *ARGS:
 
 # Play a MIDI file in the window
 play-midi FILE *ARGS:
-    cargo run --release -- {{FILE}} {{ARGS}}
+    cargo run --release -- {{quote(FILE)}} {{ARGS}}
+
+# List parts in a MIDI file before selecting hands
+tracks FILE:
+    cargo run -- {{quote(FILE)}} --list-tracks
 
 # Run a whole song headlessly (no window, GPU or audio) and exit at the end
 smoke SONG="scale":
@@ -53,8 +61,8 @@ snapshot-book SCREEN="chord-book" *ARGS="":
     cargo run -- --no-midi --open {{SCREEN}} --snapshot target/snapshots --at=-100 {{ARGS}}
 
 # Render a song through the synth to target/<song>.wav, to listen without the app
-listen SONG="ode-to-joy":
-    cargo run --release -- --song {{SONG}} --render-wav target/{{SONG}}.wav
+listen SONG="ode-to-joy" *ARGS:
+    cargo run --release -- --song {{SONG}} --render-wav target/{{SONG}}.wav {{ARGS}}
 
 app := "target/Keybard.app"
 
@@ -85,3 +93,35 @@ install: bundle
 # Remove the installed app (players and saves stay in ~/Library/Application Support/keybard)
 uninstall:
     rm -rf ~/Applications/Keybard.app
+
+# Inspect recent practice results, e.g. just history --player Alex
+history *ARGS:
+    cargo run -- --history {{ARGS}}
+
+# Check the initial SQLite schema against an empty database
+history-schema:
+    sqlite3 :memory: < src/history/schema.sql
+
+# Measure late-song engine calls on 10k and 100k notes
+bench-song:
+    cargo test large_song_clock -- --ignored --nocapture
+
+# Play a generated study, e.g. just exercise reading --seed 29 --tonic Bb
+exercise KIND *ARGS:
+    cargo run --release -- --exercise {{quote(KIND)}} {{ARGS}}
+
+# Twelve terminal ear-training questions, e.g. just ear echo --midi-port Yamaha
+ear KIND="intervals" *ARGS:
+    cargo run --release -- --ear {{quote(KIND)}} {{ARGS}}
+
+# Compare local GPU output with the reviewed reference frames
+visual:
+    cargo test visual_gpu_regression -- --ignored --nocapture
+
+# Deliberately replace the visual references after reviewing target/visual
+visual-update:
+    KEYBARD_REFRESH_VISUALS=1 cargo test visual_gpu_regression -- --ignored --nocapture
+
+# Test the isolated timing model without compiling Bevy
+clock-test:
+    cargo test -p keybard-clock

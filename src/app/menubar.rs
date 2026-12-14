@@ -22,6 +22,9 @@ use crate::performance::{Hands, Wait};
 /// app does.
 struct MenuBar {
     _menu: Menu,
+    songs: Submenu,
+    first_song: usize,
+    song_count: usize,
     checks: Vec<(Control, CheckMenuItem)>,
 }
 
@@ -33,7 +36,10 @@ struct Installed;
 pub fn plugin(app: &mut App) {
     app.add_systems(Update, install.run_if(not(resource_exists::<Installed>)))
         .add_systems(Update, forward.in_set(ReadControls))
-        .add_systems(Update, sync_checks.in_set(Phase::Present));
+        .add_systems(
+            Update,
+            (append_songs, sync_checks).chain().in_set(Phase::Present),
+        );
 }
 
 fn item(control: Control, text: &str) -> MenuItem {
@@ -65,7 +71,7 @@ fn install(world: &mut World) {
     world.insert_resource(Installed);
     // Bevy's window icon does nothing on macOS: the Dock shows the app's.
     crate::icon::set_dock_icon();
-    let titles = world.resource::<Titles>().0.clone();
+    let titles = &world.resource::<Titles>().0;
     let mut checks = Vec::new();
     let separator = PredefinedMenuItem::separator;
 
@@ -99,7 +105,7 @@ fn install(world: &mut World) {
     let songs: Vec<CheckMenuItem> = titles
         .iter()
         .enumerate()
-        .map(|(i, title)| check(Control::SelectSong(i), title, &mut checks))
+        .map(|(i, title)| check(Control::SelectSong(i), &title.title, &mut checks))
         .collect();
     let mut song_items: Vec<&dyn IsMenuItem> = Vec::new();
     let start_screen = item(Control::OpenMenu, "Start Screen");
@@ -118,6 +124,7 @@ fn install(world: &mut World) {
         &just_play,
         &sep_a,
     ]);
+    let first_song = song_items.len();
     song_items.extend(songs.iter().map(|s| s as &dyn IsMenuItem));
     song_items.extend([&sep_b as &dyn IsMenuItem, &previous, &next]);
     let song_menu = submenu("Song", &song_items);
@@ -190,8 +197,26 @@ fn install(world: &mut World) {
     info!("installed the menu bar");
     world.insert_non_send(MenuBar {
         _menu: menu,
+        songs: song_menu,
+        first_song,
+        song_count: songs.len(),
         checks,
     });
+}
+
+/// Extend the native song list when a drop adds tracks to the playlist.
+fn append_songs(bar: Option<NonSendMut<MenuBar>>, titles: Res<Titles>) {
+    let Some(mut bar) = bar else { return };
+    for (index, title) in titles.0.iter().enumerate().skip(bar.song_count) {
+        let control = Control::SelectSong(index);
+        let item = CheckMenuItem::with_id(control.id(), &title.title, true, false, None);
+        if let Err(error) = bar.songs.insert(&item, bar.first_song + index) {
+            warn!(%error, "could not update the song menu");
+            break;
+        }
+        bar.checks.push((control, item));
+        bar.song_count += 1;
+    }
 }
 
 /// Menu clicks become commands.

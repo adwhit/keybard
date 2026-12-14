@@ -46,11 +46,12 @@ fn play(
         *fingers = Fingers::default();
     }
     let now = transport.time;
+    let jitter_window = Seconds(MAX_JITTER * transport.speed.get());
     // Forget everything when the clock goes back (restart / seek).
     if fingers
         .done
         .iter()
-        .any(|id| song.0.note(*id).start > now + Seconds(MAX_JITTER))
+        .any(|id| song.0.note(*id).start > now + jitter_window)
     {
         *fingers = Fingers::default();
     }
@@ -63,6 +64,7 @@ fn play(
     releases.iter().for_each(|id| {
         fingers.down.remove(id);
         out.write(NoteInput {
+            frame_offset: std::time::Duration::ZERO,
             note: song.0.note(*id).pitch,
             edge: KeyEdge::Up,
             source: InputSource::Autopilot,
@@ -72,9 +74,9 @@ fn play(
     let presses: Vec<NoteId> = song
         .0
         .iter()
-        .take_while(|(_, n)| n.start <= now + Seconds(MAX_JITTER))
+        .take_while(|(_, n)| n.start <= now + jitter_window)
         .filter(|(id, n)| {
-            let due = n.start + jitter(*id);
+            let due = n.start + Seconds(jitter(*id).0 * transport.speed.get());
             // In Wait mode the clock parks at the note, so don't wait for lateness.
             let ready = now >= due || (transport.mode() == PlayMode::Wait && now >= n.start);
             ready && !fingers.done.contains(id) && n.end() > now && judge.0.is_players(&song.0, *id)
@@ -85,6 +87,7 @@ fn play(
         fingers.done.insert(*id);
         fingers.down.insert(*id);
         out.write(NoteInput {
+            frame_offset: std::time::Duration::ZERO,
             note: song.0.note(*id).pitch,
             edge: KeyEdge::Down,
             source: InputSource::Autopilot,

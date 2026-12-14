@@ -6,6 +6,7 @@ use tracing::{debug, info};
 
 use super::audio::PlayTone;
 use super::controls::Control;
+use super::input::{HeldKeys, MidiEcho, NoteInput, apply_input};
 use super::results::LastResult;
 use super::{ActiveSong, Feedback, Judge, Phase};
 use crate::dynamics::Velocity;
@@ -24,6 +25,8 @@ pub enum PlayState {
 #[derive(Resource, Debug)]
 pub struct Transport {
     pub time: Seconds,
+    pub(super) clock: keybard_clock::ScoreClock,
+    pub(super) frame_start: Seconds,
     pub state: PlayState,
     pub speed: Speed,
     /// Playing or listening, this run.
@@ -57,6 +60,8 @@ impl Transport {
         let start = Seconds(-lead_in);
         Self {
             time: start,
+            clock: default(),
+            frame_start: start,
             state: PlayState::Playing,
             speed: Speed::FULL,
             run,
@@ -87,6 +92,25 @@ const CLICK_ACCENT: u8 = 93; // A6
 const CLICK: u8 = 88; // E6
 const CLICK_LENGTH: Seconds = Seconds(0.05);
 
+impl PlayTone {
+    pub(super) fn click(accent: bool) -> Self {
+        Self {
+            note: MidiNote::new(if accent { CLICK_ACCENT } else { CLICK })
+                .unwrap_or(MidiNote::MIDDLE_C),
+            duration: Some(CLICK_LENGTH),
+            velocity: Velocity::DEFAULT,
+        }
+    }
+
+    pub(super) fn score(note: &crate::song::Note, speed: Speed) -> Self {
+        Self {
+            note: note.pitch,
+            duration: Some(Seconds(note.duration.0 / speed.get())),
+            velocity: note.velocity,
+        }
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.add_message::<CountInTick>()
         .init_resource::<Metronome>()
@@ -99,6 +123,7 @@ pub fn controls(
     song: Res<ActiveSong>,
     mut judge: ResMut<Judge>,
     mut metronome: ResMut<Metronome>,
+    mut section: ResMut<super::section::SectionLoop>,
     mut commands: Commands,
 ) {
     let song = &song.0;
@@ -141,7 +166,11 @@ pub fn controls(
             } else {
                 1.0
             };
-            transport.speed = transport.speed.nudge(steps);
+            let speed = transport.speed.nudge(steps);
+            if speed != transport.speed {
+                judge.0.settings_changed(transport.time);
+                transport.speed = speed;
+            }
             info!(speed = transport.speed.get(), "changed speed");
         }
         Control::Play | Control::Listen => {
@@ -154,6 +183,10 @@ pub fn controls(
             if transport.is_running(run) {
                 return;
             }
+            // A new full run has no relation to the score at loop entry.
+            // Clear focus before reset so it cannot inherit practice status.
+            section.stop(&mut transport);
+            judge.0.set_focus(None);
             transport.run = run;
             judge.0.reset(song);
             transport.time = transport.start;
@@ -161,6 +194,7 @@ pub fn controls(
             commands.remove_resource::<LastResult>();
             info!(mode = transport.mode().label(), "started a run");
         }
+        Control::ToggleSightReading => judge.0.settings_changed(transport.time),
         Control::ToggleWait => {
             transport.wait = transport.wait.toggled();
             // A run you're playing switches over where it is.
@@ -197,44 +231,111 @@ pub fn advance(
     mut feedback: MessageWriter<Feedback>,
     mut ticks: MessageWriter<CountInTick>,
     metronome: Res<Metronome>,
+    mut inputs: MessageReader<NoteInput>,
+    mut held: ResMut<HeldKeys>,
+    echo: Res<MidiEcho>,
+    offset: Res<super::calibration::MidiOffset>,
+) {
+    transport.frame_start = transport.time;
+    judge.0.set_midi_offset(offset.milliseconds());
+    let mut ordered: Vec<_> = inputs.read().collect();
+    ordered.sort_by_key(|input| input.frame_offset);
+    let mut elapsed = std::time::Duration::ZERO;
+    // Move through the frame in event order. A Wait gate can consume
+    // part of the frame, then open again before the next press.
+    for input in ordered {
+        let offset = input.frame_offset.min(time.delta());
+        if offset > elapsed {
+            step(
+                offset - elapsed,
+                &mut transport,
+                &song.0,
+                &mut judge,
+                &mut tones,
+                &mut feedback,
+                &mut ticks,
+                *metronome,
+            );
+            elapsed = offset;
+        }
+        apply_input(
+            input,
+            &mut held,
+            &mut judge,
+            &transport,
+            &song,
+            &mut tones,
+            &mut feedback,
+            *echo,
+        );
+    }
+    if elapsed < time.delta() {
+        step(
+            time.delta() - elapsed,
+            &mut transport,
+            &song.0,
+            &mut judge,
+            &mut tones,
+            &mut feedback,
+            &mut ticks,
+            *metronome,
+        );
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "transport state and playback outputs"
+)]
+fn step(
+    delta: std::time::Duration,
+    transport: &mut Transport,
+    song: &crate::song::Song,
+    judge: &mut Judge,
+    tones: &mut MessageWriter<PlayTone>,
+    feedback: &mut MessageWriter<Feedback>,
+    ticks: &mut MessageWriter<CountInTick>,
+    metronome: Metronome,
 ) {
     if transport.state != PlayState::Playing {
         return;
     }
-    let song = &song.0;
     let from = transport.time;
-    let to = Seconds(from.0 + time.delta_secs() * transport.speed.get());
-    let advance = judge.0.advance(song, transport.mode(), from, to);
-    song.tempo.count_in(from, advance.time).for_each(|beat| {
-        let accent = beat.remaining == song.tempo.beats_per_bar;
-        tones.write(PlayTone {
-            note: MidiNote::new(if accent { CLICK_ACCENT } else { CLICK })
-                .unwrap_or(MidiNote::MIDDLE_C),
-            duration: CLICK_LENGTH,
-            velocity: Velocity::DEFAULT,
+    let to = transport.clock.advance(from, delta, transport.speed);
+    let advance = judge
+        .0
+        .advance(song, transport.speed, transport.mode(), from, to);
+    // Include the opening accent without shifting the transport's start.
+    let count_from = if from == transport.start && advance.time > from {
+        Seconds(from.0.next_down())
+    } else {
+        from
+    };
+    song.tempo
+        .count_in(count_from, advance.time)
+        .for_each(|beat| {
+            let accent = beat.remaining == song.tempo.beats_per_bar;
+            tones.write(PlayTone::click(accent));
+            ticks.write(CountInTick(beat));
         });
-        ticks.write(CountInTick(beat));
-    });
-    if *metronome == Metronome::On {
-        tones.write_batch(song.tempo.beats_between(from, advance.time).map(|beat| {
-            PlayTone {
-                note: MidiNote::new(if beat.downbeat { CLICK_ACCENT } else { CLICK })
-                    .unwrap_or(MidiNote::MIDDLE_C),
-                duration: CLICK_LENGTH,
-                velocity: Velocity::DEFAULT,
-            }
-        }));
+    if metronome == Metronome::On {
+        tones.write_batch(
+            song.beats_between(
+                from,
+                judge.0.focus().map_or(advance.time, |r| {
+                    Seconds(advance.time.0.min(r.end.0.next_down()))
+                }),
+            )
+            .map(|beat| PlayTone::click(beat.downbeat)),
+        );
     }
     transport.time = advance.time;
-    let speed = transport.speed.get();
-    tones.write_batch(advance.auto_played.iter().map(|id| {
-        let note = song.note(*id);
-        PlayTone {
-            note: note.pitch,
-            duration: Seconds(note.duration.0 / speed),
-            velocity: note.velocity,
-        }
-    }));
+    tones.write_batch(
+        advance
+            .auto_played
+            .iter()
+            .map(|id| PlayTone::score(song.note(*id), transport.speed)),
+    );
     if !advance.auto_played.is_empty() {
         debug!(count = advance.auto_played.len(), "auto-played notes");
     }
@@ -245,7 +346,7 @@ pub fn advance(
             .map(|id| Feedback::AutoPlayed(*id))
             .chain(advance.missed.iter().map(|id| Feedback::Missed(*id))),
     );
-    if transport.time > song.duration() + OUTRO {
+    if judge.0.focus().is_none() && transport.time > song.duration() + OUTRO {
         transport.state = PlayState::Finished;
         info!(score = ?judge.0.score(), "song finished");
     }

@@ -12,9 +12,9 @@ use super::results::LastResult;
 use super::transport::{PlayState, Transport, advance, controls};
 use super::{ActiveSong, Judge, Phase, palette};
 use crate::layout;
-use crate::performance::{PlayMode, Score, Speed, Timing};
+use crate::performance::{Hands, PlayMode, Score, Speed, Timing};
 use crate::practice::{DRILL_START_SPEED, LoopRegion, trainer_speed};
-use crate::song::{Seconds, Tempo};
+use crate::song::{Seconds, Song};
 
 /// How many bars F3 loops.
 pub const LOOP_BARS: u8 = 4;
@@ -51,9 +51,126 @@ pub struct Looping {
     pub last_pass: Option<PassResult>,
     /// Score when the current pass started, to measure it.
     baseline: Score,
+    training: Training,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Training {
+    Lesson,
+    Speed,
+    Build { goal: Seconds, qualified: bool },
+    Hands { stage: Hands, qualified: bool },
+}
+
+/// Extend through the next bar containing a playable onset. Include any
+/// trailing rests in the last step so silent bars never stall progression.
+fn next_end(song: &Song, from: Seconds, goal: Seconds, hands: Hands) -> Option<Seconds> {
+    let notes = song.notes();
+    let first = notes.partition_point(|n| n.start < from);
+    let mut playable = notes[first..]
+        .iter()
+        .take_while(|n| n.start < goal)
+        .filter(|n| hands.includes(n.hand));
+    let next = playable.next()?;
+    let boundary = song.bar_start(song.bar_index(next.start) + 1);
+    Some(if playable.any(|n| n.start >= boundary) {
+        boundary
+    } else {
+        goal
+    })
 }
 
 impl Looping {
+    pub fn lesson(region: LoopRegion) -> Self {
+        Self {
+            training: Training::Lesson,
+            ..Self::new(region)
+        }
+    }
+
+    pub fn is_lesson(&self) -> bool {
+        self.training == Training::Lesson
+    }
+
+    pub fn build(song: &Song, selection: LoopRegion, hands: Hands) -> Option<Self> {
+        let end = next_end(song, selection.start, selection.end, hands)?;
+        let mut looping = Self::new(LoopRegion {
+            start: selection.start,
+            end,
+        });
+        if end < selection.end {
+            looping.training = Training::Build {
+                goal: selection.end,
+                qualified: false,
+            };
+        }
+        Some(looping)
+    }
+
+    pub fn graduated(song: &Song, region: LoopRegion) -> Option<Self> {
+        for hands in [Hands::Right, Hands::Left] {
+            next_end(song, region.start, region.end, hands)?;
+        }
+        Some(Self {
+            training: Training::Hands {
+                stage: Hands::Right,
+                qualified: false,
+            },
+            ..Self::new(region)
+        })
+    }
+
+    pub fn training_hands(&self) -> Option<Hands> {
+        match self.training {
+            Training::Hands { stage, .. } => Some(stage),
+            _ => None,
+        }
+    }
+
+    pub fn build_progress(&self) -> Option<bool> {
+        match self.training {
+            Training::Lesson
+            | Training::Speed
+            | Training::Hands {
+                stage: Hands::Both, ..
+            } => None,
+            Training::Hands { qualified, .. } => Some(qualified),
+            Training::Build { qualified, .. } => Some(qualified),
+        }
+    }
+
+    fn train(&mut self, song: &Song, hands: Hands, clean: bool, speed: Speed) -> Speed {
+        match &mut self.training {
+            Training::Lesson => speed,
+            Training::Speed
+            | Training::Hands {
+                stage: Hands::Both, ..
+            } => Speed::new(trainer_speed(speed.get(), clean)),
+            Training::Hands { stage, qualified } => {
+                if clean && *qualified {
+                    *stage = stage.next();
+                    *qualified = false;
+                } else {
+                    *qualified = clean;
+                }
+                speed
+            }
+            Training::Build { goal, qualified } => {
+                if clean && *qualified {
+                    self.region.end =
+                        next_end(song, self.region.end, *goal, hands).unwrap_or(*goal);
+                    *qualified = false;
+                    if self.region.end >= *goal {
+                        self.training = Training::Speed;
+                    }
+                } else {
+                    *qualified = clean;
+                }
+                speed
+            }
+        }
+    }
+
     pub fn new(region: LoopRegion) -> Self {
         Self {
             region,
@@ -61,13 +178,14 @@ impl Looping {
             clean_passes: 0,
             last_pass: None,
             baseline: Score::default(),
+            training: Training::Speed,
         }
     }
 
     /// Loop `LOOP_BARS` bars starting at 1-based `bar`.
-    pub fn from_bar(tempo: Tempo, bar: u32, song_end: Seconds) -> Self {
-        let time = Seconds(bar.saturating_sub(1) as f32 * tempo.bar_length().0);
-        Self::new(LoopRegion::around(tempo, time, LOOP_BARS, song_end))
+    pub fn from_bar(song: &Song, bar: u32) -> Self {
+        let time = song.bar_start(bar.saturating_sub(1) as usize);
+        Self::new(LoopRegion::around(song, time, LOOP_BARS))
     }
 }
 
@@ -147,7 +265,7 @@ pub fn plugin(app: &mut App) {
 
 /// Start, restart and end drills. A drill ends however you leave it: F3,
 /// Exit drill on the pause panel, or the start screen.
-fn steer(
+pub(super) fn steer(
     mut controls: MessageReader<Control>,
     mut section: ResMut<SectionLoop>,
     mut transport: ResMut<Transport>,
@@ -159,28 +277,88 @@ fn steer(
     if *screen != Screen::Song {
         section.stop(&mut transport);
     }
-    controls.read().for_each(|control| match *control {
-        Control::ToggleLoop => toggle(
-            &mut section,
-            &mut transport,
-            &song,
-            &mut judge,
-            result.as_deref(),
-        ),
-        Control::ExitDrill => section.stop(&mut transport),
-        // The transport has gone back to the top; a drill goes back to its
-        // lead-in instead, and the pass starts over.
-        Control::Restart => {
-            if let Some(drilling) = section.0.as_mut() {
-                judge.0.reset(&song.0);
-                transport.time = drilling.looping.region.start + transport.start;
-                judge.0.seek(&song.0, transport.time);
-                drilling.looping.baseline = judge.0.score().clone();
-                info!("restarted the drill");
-            }
+    controls.read().for_each(|control| {
+        if matches!(
+            control,
+            Control::Restart
+                | Control::ToggleWait
+                | Control::Slower
+                | Control::Faster
+                | Control::SetHands(_)
+                | Control::CycleHands
+        ) && let Some(drill) = section.0.as_mut()
+            && let Training::Build { qualified, .. } | Training::Hands { qualified, .. } =
+                &mut drill.looping.training
+        {
+            *qualified = false;
         }
-        _ => {}
+        match *control {
+            Control::SetHands(_) | Control::CycleHands
+                if section
+                    .looping()
+                    .is_some_and(|l| !matches!(l.training, Training::Speed)) =>
+            {
+                section.stop(&mut transport);
+            }
+            Control::DrillBar(index)
+                if *screen == Screen::Song
+                    && transport.state == PlayState::Finished
+                    && result
+                        .as_ref()
+                        .is_some_and(|r| r.bars.get(index).is_some_and(Option::is_some)) =>
+            {
+                drill(
+                    &mut section,
+                    &mut transport,
+                    &song,
+                    &mut judge,
+                    index as u32 + 1,
+                );
+            }
+            Control::ToggleLoop => toggle(
+                &mut section,
+                &mut transport,
+                &song,
+                &mut judge,
+                result.as_deref(),
+            ),
+            // Navigation abandons a partial pass. Never count a jumped-over
+            // passage as clean or reuse its score for the next pass.
+            Control::ExitDrill
+            | Control::SeekBack
+            | Control::SeekForward
+            | Control::InspectEarlier
+            | Control::InspectLater => section.stop(&mut transport),
+            // The transport has gone back to the top; a drill goes back to its
+            // lead-in instead, and the pass starts over.
+            Control::Restart => {
+                if let Some(drilling) = section.0.as_mut() {
+                    judge.0.reset(&song.0);
+                    transport.time = drilling.looping.region.start + transport.start;
+                    judge.0.seek(&song.0, transport.time);
+                    drilling.looping.baseline = judge.0.score().clone();
+                    info!("restarted the drill");
+                }
+            }
+            _ => {}
+        }
     });
+}
+
+fn drill(
+    section: &mut SectionLoop,
+    transport: &mut Transport,
+    song: &ActiveSong,
+    judge: &mut Judge,
+    bar: u32,
+) {
+    let looping = Looping::from_bar(&song.0, bar);
+    judge.0.reset(&song.0);
+    transport.time = looping.region.start + transport.start;
+    judge.0.seek(&song.0, transport.time);
+    transport.state = PlayState::Playing;
+    info!(bar, "drilling from results");
+    section.start(looping, transport, Speed::new(DRILL_START_SPEED));
 }
 
 fn toggle(
@@ -195,20 +373,14 @@ fn toggle(
         .filter(|_| transport.state == PlayState::Finished)
         .and_then(|r| r.weakest);
     if let Some(bar) = weakest {
-        let looping = Looping::from_bar(song.0.tempo, bar, song.0.duration());
-        judge.0.reset(&song.0);
-        transport.time = looping.region.start + transport.start;
-        judge.0.seek(&song.0, transport.time);
-        transport.state = PlayState::Playing;
-        info!(bar, "drilling the weakest section");
-        section.start(looping, transport, Speed::new(DRILL_START_SPEED));
+        drill(section, transport, song, judge, bar);
         return;
     }
     if section.is_drilling() {
         section.stop(transport);
         return;
     }
-    let region = LoopRegion::around(song.0.tempo, transport.time, LOOP_BARS, song.0.duration());
+    let region = LoopRegion::around(&song.0, transport.time, LOOP_BARS);
     info!(?region, "looping section");
     let looping = Looping {
         baseline: judge.0.score().clone(),
@@ -221,6 +393,9 @@ fn toggle(
 /// While a section loops, only its notes are the player's; the computer
 /// plays the warm-up before it and anything after it.
 fn sync_focus(section: Res<SectionLoop>, mut judge: ResMut<Judge>) {
+    judge
+        .0
+        .set_training_hands(section.looping().and_then(Looping::training_hands));
     let wanted = section.looping().map(|looping| looping.region);
     if judge.0.focus() != wanted {
         judge.0.set_focus(wanted);
@@ -228,6 +403,7 @@ fn sync_focus(section: Res<SectionLoop>, mut judge: ResMut<Judge>) {
 }
 
 fn wrap(
+    history: super::history::Recorder,
     mut commands: Commands,
     mut section: ResMut<SectionLoop>,
     mut transport: ResMut<Transport>,
@@ -237,19 +413,50 @@ fn wrap(
     let Some(looping) = section.0.as_mut().map(|d| &mut d.looping) else {
         return;
     };
+    if transport.state != PlayState::Playing {
+        return;
+    }
     // Rewind as far as a normal start, so the notes fall into view again.
     let lead = Seconds(-transport.start.0);
     let Some(rewind) = looping.region.wrap(transport.time, lead) else {
         return;
     };
+    // A short final note can still be inside its real-time late window.
+    // Let the judge resolve it before taking a snapshot and rearming notes.
+    if transport.mode() == PlayMode::Play && judge.0.has_pending_in(&song.0, looping.region) {
+        return;
+    }
     let score = judge.0.score().clone();
     let pass = PassResult::between(&looping.baseline, &score);
+    let _ = history.finish(&song, &judge, &transport, pass.wrong, &[]);
     looping.passes += 1;
     looping.clean_passes += u32::from(pass.is_clean());
     looping.last_pass = Some(pass);
     looping.baseline = score;
     if transport.mode().is_scored() {
-        let speed = trainer_speed(transport.speed.get(), pass.is_clean());
+        if looping.is_lesson()
+            && pass.is_clean()
+            && judge
+                .0
+                .bar_is_perfect(&song.0, song.0.bar_index(looping.region.start))
+        {
+            transport.state = PlayState::Paused;
+            popup(
+                &mut commands,
+                "LESSON COMPLETE",
+                palette::FIRE,
+                Vec2::new(0., 150.),
+                30.,
+                Emphasis::Loud,
+            );
+        }
+        let speed = looping
+            .train(&song.0, judge.0.hands(), pass.is_clean(), transport.speed)
+            .get();
+        judge.0.set_training_hands(looping.training_hands());
+        if judge.0.focus() != Some(looping.region) {
+            judge.0.set_focus(Some(looping.region));
+        }
         if speed != transport.speed.get() {
             info!(speed, "speed trainer stepped up");
             popup(

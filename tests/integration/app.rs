@@ -147,6 +147,7 @@ impl Harness {
 
     fn midi_at(&mut self, note: u8, edge: KeyEdge, velocity: keybard::dynamics::Velocity) {
         self.world().write_message(NoteInput {
+            frame_offset: std::time::Duration::ZERO,
             note: n(note),
             edge,
             source: InputSource::Midi,

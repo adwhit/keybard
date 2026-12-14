@@ -173,3 +173,98 @@ fn a_fumbled_play_again_doesnt_go_to_the_start_screen() {
     strike(&mut h, &[60, 64, 67]);
     assert_eq!(h.transport().state, PlayState::Playing);
 }
+
+#[test]
+fn results_compare_only_the_previous_matching_take() {
+    use keybard::history::{History, Take};
+    use keybard::performance::Performance;
+    let dir = tempfile::tempdir().unwrap();
+    let saves = Saves::at(dir.path());
+    let path = saves.file(&saves.current(), SaveFile::History).unwrap();
+    let piece = song();
+    let mut p = Performance::new(&piece);
+    for note in piece.notes() {
+        p.press(&piece, note.pitch, note.start, Speed::FULL);
+    }
+    let mut db = History::open(&path).unwrap();
+    db.record(&Take::capture(&piece, &p, PlayMode::Play, Speed::FULL, 0).unwrap())
+        .unwrap();
+    p.reset(&piece);
+    p.advance(
+        &piece,
+        Speed::FULL,
+        PlayMode::Play,
+        Seconds(0.),
+        Seconds(5.),
+    );
+    db.record(&Take::capture(&piece, &p, PlayMode::Play, Speed::new(0.8), 0).unwrap())
+        .unwrap();
+    drop(db);
+    let mut h = Harness::with(piece, PlayMode::Play, Player::Human, saves);
+    h.run_until(4.4);
+    h.frames(30);
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while !h.ui_texts().iter().any(|t| t.contains("Previous take"))
+        && std::time::Instant::now() < deadline
+    {
+        h.frames(1);
+    }
+    let lines = h.ui_texts();
+    assert!(
+        lines
+            .iter()
+            .any(|t| t.contains("-100.0 pp") && t.contains("+4 misses")),
+        "{lines:?}"
+    );
+    h.tap(KeyCode::Space);
+    assert!(!h.ui_texts().iter().any(|t| t.contains("Previous take")));
+}
+
+#[test]
+fn pitch_map_counts_misses_and_drills_the_clicked_bar() {
+    use keybard::app::results::pitches::PitchCell;
+    use keybard::app::section::SectionLoop;
+    let tempo = Tempo::from_bpm(240., 4);
+    let piece = Song::new(
+        "pitch map",
+        tempo,
+        parse_voice(&"C4 E4 G4 E4 ".repeat(6), Hand::Right, tempo).unwrap(),
+    )
+    .unwrap();
+    let mut h = Harness::new(piece, PlayMode::Play);
+    h.run_until(7.4);
+    h.frames(30);
+    h.click(Control::TogglePitches);
+    h.frames(2);
+    let lines = h.ui_texts();
+    assert!(lines.iter().any(|text| text.contains("12/12")), "{lines:?}");
+    let mut query = h
+        .world()
+        .query::<(Entity, &PitchCell, &InheritedVisibility)>();
+    let target = query
+        .iter(h.app.world())
+        .find(|(_, c, v)| v.get() && c.pitch == n(64) && c.bar == 4 && c.missed == 2)
+        .unwrap()
+        .0;
+    let (pointer, hit) = Harness::pointer();
+    h.world().trigger(PointerClick {
+        entity: target,
+        pointer,
+        button: PointerButton::Primary,
+        hit,
+        duration: Duration::from_millis(60),
+        count: 1,
+    });
+    h.frames(2);
+    let region = h
+        .world()
+        .resource::<SectionLoop>()
+        .looping()
+        .unwrap()
+        .region;
+    assert_eq!((region.start, region.end), (Seconds(4.), Seconds(6.)));
+    assert_eq!(h.transport().state, PlayState::Playing);
+    assert_eq!(h.transport().speed, Speed::new(0.7));
+    assert!(h.world().resource::<Judge>().0.practice_only());
+    assert_eq!(h.count::<ResultsCard>(), 0);
+}

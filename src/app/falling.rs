@@ -411,12 +411,11 @@ fn draw_bar_lines(
     if *view == View::SightReading {
         return;
     }
-    let bar = song.0.tempo.bar_length();
     let now = transport.time;
-    let first = (now.0 / bar.0).ceil().max(0.0) as u32;
-    (first..)
-        .map(|i| Seconds(i as f32 * bar.0))
-        .take_while(|t| *t < now + layout::fall_lookahead())
+    song.0
+        .beats_between(Seconds(now.0.next_down()), now + layout::fall_lookahead())
+        .filter(|beat| beat.downbeat)
+        .map(|beat| beat.at)
         .for_each(|t| {
             let y = layout::fall_y(t - now);
             gizmos.line_2d(

@@ -53,12 +53,7 @@ fn changed_settings_are_saved_for_the_player() {
     assert!(saved.metronome && saved.midi_muted);
     assert_eq!(saved.note_names, NoteNames::Hidden);
     assert_eq!(saved.fingering, Fingering::Hidden);
-    assert!(
-        saved
-            .song
-            .as_deref()
-            .is_some_and(|s| s.starts_with("Fur Elise"))
-    );
+    assert_eq!(saved.song, Some(BuiltinSong::FurElise.load().unwrap().id()));
 }
 
 #[test]
@@ -177,9 +172,10 @@ fn switching_back_restores_that_players_settings_and_bests() {
     std::fs::write(
         saves.file(&one, SaveFile::Bests).unwrap(),
         format!(
-            "{}\t{}\t900\t0.9\t5\tTwinkle, Twinkle, Little Star\n",
+            "{}\t{}\t900\t0.9\t5\t{}\n",
             PlayMode::Wait.label(),
-            Hands::Both.label()
+            Hands::Both.label(),
+            BuiltinSong::Twinkle.load().unwrap().id()
         ),
     )
     .unwrap();
@@ -204,7 +200,7 @@ fn switching_back_restores_that_players_settings_and_bests() {
         .resource::<keybard::app::results::Bests>()
         .records
         .best(&RecordKey {
-            title: "Twinkle, Twinkle, Little Star".to_owned(),
+            song: BuiltinSong::Twinkle.load().unwrap().id(),
             mode: PlayMode::Wait,
             hands: Hands::Both,
         });
@@ -227,4 +223,23 @@ fn escape_leaves_the_players_screen_and_cancels_typing() {
     assert_eq!(playing_as(&mut h), "Player 1");
     h.tap(KeyCode::Escape);
     assert_eq!(screen(&mut h), Screen::Menu);
+}
+
+#[test]
+fn favourite_and_song_preferences_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let saves = Saves::at(dir.path());
+    let mut h = start(saves.clone(), Settings::default());
+    h.click(Control::SelectSong(1));
+    h.click(Control::SetHands(Hands::Left));
+    h.tap(KeyCode::F10);
+    h.click(Control::SelectSong(2));
+    h.click(Control::SetHands(Hands::Right));
+    drop(h);
+    let mut h = start(saves, Settings::default());
+    h.tap(KeyCode::F11);
+    assert_eq!(h.world().resource::<Playlist>().current(), 1);
+    assert_eq!(h.world().resource::<Judge>().0.hands(), Hands::Left);
+    h.click(Control::SelectSong(2));
+    assert_eq!(h.world().resource::<Judge>().0.hands(), Hands::Right);
 }

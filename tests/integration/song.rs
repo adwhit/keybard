@@ -359,3 +359,19 @@ fn hands_never_share_a_key_at_once() {
             });
     });
 }
+
+#[test]
+fn fixed_grid_bar_boundaries_round_trip_even_at_fractional_tempos() {
+    let tempo = Tempo::from_bpm(137., 4);
+    let song = Song::new(
+        "boundaries",
+        tempo,
+        parse_voice("C4", Hand::Right, tempo).unwrap(),
+    )
+    .unwrap();
+    for bar in 1..1000 {
+        let start = song.bar_start(bar);
+        assert_eq!(song.bar_index(start), bar);
+        assert_eq!(song.bar_index(Seconds(start.0.next_down())), bar - 1);
+    }
+}

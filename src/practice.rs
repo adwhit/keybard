@@ -1,7 +1,7 @@
 //! Practice tools: looping a section of the song.
 
 use crate::performance::Speed;
-use crate::song::{Seconds, Tempo};
+use crate::song::{Seconds, Song};
 
 /// The 0-based first bar of the `window`-bar stretch with the lowest
 /// average accuracy, ignoring bars with nothing judged. `None` when there's
@@ -38,12 +38,15 @@ pub struct LoopRegion {
 
 impl LoopRegion {
     /// `bars` bars starting at the bar that contains `time`, clipped to
-    /// `0..song_end`.
-    pub fn around(tempo: Tempo, time: Seconds, bars: u8, song_end: Seconds) -> Self {
-        let bar = tempo.bar_length().0;
-        let first = (time.0.max(0.0) / bar).floor();
-        let start = Seconds(first * bar);
-        let end = Seconds(((first + f32::from(bars)) * bar).min(song_end.0));
+    /// `the music`.
+    pub fn around(song: &Song, time: Seconds, bars: u8) -> Self {
+        let first = song.bar_index(time).min(song.bar_count() - 1);
+        let start = song.bar_start(first);
+        let end = Seconds(
+            song.bar_start(first + usize::from(bars))
+                .0
+                .min(song.duration().0),
+        );
         Self { start, end }
     }
 
@@ -53,12 +56,13 @@ impl LoopRegion {
     }
 
     /// 1-based number of the first bar.
-    pub fn first_bar(self, tempo: Tempo) -> u32 {
-        (self.start.0 / tempo.bar_length().0).round() as u32 + 1
+    pub fn first_bar(self, song: &Song) -> u32 {
+        song.bar_index(self.start) as u32 + 1
     }
 
-    pub fn bars(self, tempo: Tempo) -> u32 {
-        ((self.end.0 - self.start.0) / tempo.bar_length().0).ceil() as u32
+    pub fn bars(self, song: &Song) -> u32 {
+        (song.bar_index(Seconds(self.end.0.next_down())) + 1)
+            .saturating_sub(song.bar_index(self.start)) as u32
     }
 
     /// Where to rewind to once `time` has run off the end, leaving `lead` to

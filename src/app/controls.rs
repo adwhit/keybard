@@ -4,13 +4,11 @@
 //! Systems react to [`Control`] rather than to raw keys, so a mouse click and
 //! its shortcut always do the same thing.
 
-use std::collections::HashSet;
-
 use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
 use tracing::info;
 
-use super::input::{KeyEdge, NoteInput};
+use super::input::{HeldKeys, KeyEdge, NoteInput};
 use crate::chord_keys::ChordKey;
 use crate::music::{MidiNote, PitchClass};
 use crate::performance::Hands;
@@ -56,6 +54,9 @@ pub enum Control {
     ToggleNoteNames,
     /// Show or hide the settings on the results card.
     ToggleSettings,
+    TogglePitches,
+    /// Start a drill at a zero-based bar from the results.
+    DrillBar(usize),
     PreviousSong,
     NextSong,
     SelectSong(usize),
@@ -129,6 +130,8 @@ impl Control {
             | Self::EndInspect
             | Self::NewPlayer
             | Self::OpenMenu
+            | Self::TogglePitches
+            | Self::DrillBar(_)
             | Self::ToggleSettings
             | Self::Quit => return None,
         })
@@ -180,6 +183,7 @@ impl Control {
             Self::OpenPlayers => ChordKey::major(P::B),
             Self::JustPlay => ChordKey::major(P::A),
             // On the results card, never shown with the start screen.
+            Self::TogglePitches => ChordKey::minor(P::G),
             Self::ToggleSettings => ChordKey::major(P::B),
             // The chord book: chords no page (and no flash card) is. Gsus4
             // is also Faster, which the chord book never shows.
@@ -204,6 +208,7 @@ impl Control {
         match self {
             Self::SetHands(hands) => format!("hands:{}", hands.label()),
             Self::SelectSong(i) => format!("song:{i}"),
+            Self::DrillBar(i) => format!("drill:{i}"),
             Self::SelectPlayer(i) => format!("player:{i}"),
             other => format!("{other:?}"),
         }
@@ -219,6 +224,9 @@ impl Control {
         if let Some(index) = id.strip_prefix("song:") {
             return index.parse().ok().map(Self::SelectSong);
         }
+        if let Some(index) = id.strip_prefix("drill:") {
+            return index.parse().ok().map(Self::DrillBar);
+        }
         if let Some(index) = id.strip_prefix("player:") {
             return index.parse().ok().map(Self::SelectPlayer);
         }
@@ -226,7 +234,7 @@ impl Control {
     }
 
     /// Every command without a parameter.
-    const PLAIN: [Self; 37] = [
+    const PLAIN: [Self; 38] = [
         Self::TogglePlay,
         Self::Restart,
         Self::SeekBack,
@@ -251,6 +259,7 @@ impl Control {
         Self::ToggleNoteNames,
         Self::ToggleFingering,
         Self::ToggleSettings,
+        Self::TogglePitches,
         Self::PreviousSong,
         Self::NextSong,
         Self::PreviousSongPage,
@@ -360,7 +369,7 @@ pub fn plugin(app: &mut App) {
 /// already pressed something.
 #[derive(Resource, Debug, Default)]
 struct ChordHand {
-    held: HashSet<MidiNote>,
+    held: HeldKeys,
     fired: bool,
 }
 
@@ -376,20 +385,20 @@ fn chords(
     let mut struck = false;
     inputs.read().for_each(|input| match input.edge {
         KeyEdge::Down => {
-            hand.held.insert(input.note);
+            hand.held.update(input);
             struck = true;
         }
         KeyEdge::Up => {
-            hand.held.remove(&input.note);
+            hand.held.update(input);
         }
     });
-    if hand.held.is_empty() {
+    if hand.held.0.is_empty() {
         hand.fired = false;
     }
     if !struck || hand.fired {
         return;
     }
-    let held: Vec<MidiNote> = hand.held.iter().copied().collect();
+    let held: Vec<MidiNote> = hand.held.0.iter().copied().collect();
     let pressed = buttons
         .iter()
         .filter(|(_, visible)| visible.get())

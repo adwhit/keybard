@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tracing::warn;
 
@@ -29,11 +28,14 @@ impl Day {
 
     /// Today, by the local clock.
     pub fn today() -> Self {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        let offset = chrono::Local::now().offset().local_minus_utc();
-        Self::local(now, offset)
+        Self::from_local(chrono::Local::now())
+    }
+
+    pub(crate) fn from_local(now: chrono::DateTime<chrono::Local>) -> Self {
+        Self::local(
+            now.timestamp().max(0) as u64,
+            now.offset().local_minus_utc(),
+        )
     }
 
     fn previous(self) -> Option<Self> {
@@ -128,9 +130,6 @@ impl PracticeLog {
             path: path.to_owned(),
             source,
         };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
         let all_days: BTreeSet<Day> = self.days.keys().chain(&self.challenges).copied().collect();
         let text: String = all_days
             .into_iter()
@@ -143,7 +142,7 @@ impl PracticeLog {
                 format!("{}\t{}{flag}\n", day.0, self.on(day).0)
             })
             .collect();
-        std::fs::write(path, text).map_err(io)
+        crate::saves::write_atomic(path, &text).map_err(io)
     }
 }
 

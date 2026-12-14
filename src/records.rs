@@ -10,7 +10,7 @@ use crate::performance::{Hands, PlayMode, Score};
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RecordKey {
-    pub title: String,
+    pub song: crate::song::SongId,
     pub mode: PlayMode,
     pub hands: Hands,
 }
@@ -24,6 +24,8 @@ pub struct Best {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Submission {
+    /// Partial or edited run. Feedback only.
+    Practice,
     NewBest {
         previous: Option<Best>,
     },
@@ -47,32 +49,6 @@ fn hands_from_label(label: &str) -> Option<Hands> {
     Hands::ALL.into_iter().find(|h| h.label() == label)
 }
 
-/// Titles may contain anything; keep the TSV one-record-per-line.
-fn escape(title: &str) -> String {
-    title
-        .replace('\\', "\\\\")
-        .replace('\t', "\\t")
-        .replace('\n', "\\n")
-}
-
-fn unescape(field: &str) -> String {
-    let mut out = String::with_capacity(field.len());
-    let mut chars = field.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some(other) => out.push(other),
-            None => out.push('\\'),
-        }
-    }
-    out
-}
-
 fn parse_line(line: &str) -> Option<(RecordKey, Best)> {
     let mut fields = line.splitn(6, '\t');
     let mode = mode_from_label(fields.next()?)?;
@@ -80,9 +56,9 @@ fn parse_line(line: &str) -> Option<(RecordKey, Best)> {
     let points = fields.next()?.parse().ok()?;
     let accuracy = fields.next()?.parse().ok()?;
     let max_combo = fields.next()?.parse().ok()?;
-    let title = unescape(fields.next()?);
+    let song = fields.next()?.parse().ok()?;
     Some((
-        RecordKey { title, mode, hands },
+        RecordKey { song, mode, hands },
         Best {
             points,
             accuracy,
@@ -135,7 +111,7 @@ impl Records {
     pub fn song_count(&self) -> usize {
         self.bests
             .keys()
-            .map(|k| k.title.as_str())
+            .map(|k| k.song)
             .collect::<std::collections::BTreeSet<_>>()
             .len()
     }
@@ -192,9 +168,6 @@ impl Records {
             path: path.to_owned(),
             source,
         };
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
         let text: String = self
             .bests
             .iter()
@@ -206,11 +179,11 @@ impl Records {
                     best.points,
                     best.accuracy,
                     best.max_combo,
-                    escape(&key.title)
+                    key.song
                 )
             })
             .collect();
-        std::fs::write(path, text).map_err(io)?;
+        crate::saves::write_atomic(path, &text).map_err(io)?;
         debug!(path = %path.display(), count = self.bests.len(), "saved records");
         Ok(())
     }

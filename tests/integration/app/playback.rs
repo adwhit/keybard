@@ -339,12 +339,9 @@ fn a_bar_of_count_in_clicks_and_numbers_before_the_music() {
         });
         beats.extend(new);
     }
-    assert_eq!(
-        beats,
-        vec![3, 2, 1],
-        "beat 4 is the starting instant itself"
-    );
-    assert_eq!(clicks.len(), 3);
+    assert_eq!(beats, vec![4, 3, 2, 1]);
+    assert_eq!(clicks.len(), 4);
+    assert_ne!(clicks[0], clicks[1], "opening accent");
 
     h.tap(KeyCode::Backspace);
     assert!(
@@ -723,4 +720,74 @@ fn dynamics_are_marked_and_heard() {
         );
     }
     assert_eq!(heard, vec![40, 110]);
+}
+
+#[test]
+fn audio_plan_queues_each_note_once_and_stops_at_wait_gates() {
+    use keybard::app::audio_clock::Planner;
+    use keybard::app::transport::Metronome;
+    use keybard_clock::OutputOffset;
+    use std::sync::atomic::Ordering;
+    let tempo = Tempo::from_bpm(60., 4);
+    let notes = parse_voice("C4/0.1 E4/0.1 G4/0.1", Hand::Right, tempo)
+        .unwrap()
+        .into_iter()
+        .chain(parse_voice("C3/0.1 D3/0.1 E3/0.1", Hand::Left, tempo).unwrap())
+        .collect();
+    let score = Song::new("timed", tempo, notes).unwrap();
+    for mode in [PlayMode::Wait, PlayMode::Listen] {
+        let mut h = Harness::new(score.clone(), mode);
+        h.world().resource_mut::<Judge>().0.set_hands(Hands::Right);
+        h.world().resource_mut::<Transport>().time = Seconds(-0.02);
+        let mut planner = Planner::default();
+        let mut scheduled = Vec::new();
+        for frame in 0..3 {
+            h.frames(1);
+            planner.update(
+                &score,
+                h.transport(),
+                &h.app.world().resource::<Judge>().0,
+                Metronome::Off,
+                OutputOffset::default(),
+                frame * 800,
+                |tone, at, token| scheduled.push((tone.note.value(), at, token)),
+            );
+        }
+        if mode == PlayMode::Wait {
+            assert_eq!(scheduled.len(), 1);
+            assert_eq!(scheduled[0].0, 48);
+        } else {
+            assert_eq!(scheduled.len(), 6);
+            assert_eq!(scheduled[4].1 - scheduled[0].1, 9600);
+        }
+        h.tap(KeyCode::Space);
+        planner.update(
+            &score,
+            h.transport(),
+            &h.app.world().resource::<Judge>().0,
+            Metronome::Off,
+            OutputOffset::default(),
+            4000,
+            |_, _, _| panic!("queued during pause"),
+        );
+        assert!(
+            scheduled
+                .iter()
+                .all(|(_, _, token)| !token.load(Ordering::Relaxed))
+        );
+    }
+}
+
+#[test]
+fn late_in_a_long_song_frame_rounding_does_not_accumulate() {
+    let tempo = Tempo::from_bpm(120., 4);
+    let mut notes = parse_voice("C4", Hand::Right, tempo).unwrap();
+    notes[0].start = Seconds(3700.);
+    let mut h = Harness::new(Song::new("long", tempo, notes).unwrap(), PlayMode::Listen);
+    h.world().resource_mut::<Transport>().time = Seconds(3600.);
+    h.frames(120);
+    assert_eq!(
+        h.time(),
+        Seconds((3600. + FRAME.as_secs_f64() * 120.) as f32)
+    );
 }

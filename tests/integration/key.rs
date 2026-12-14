@@ -82,3 +82,37 @@ fn signature_letters_follow_the_circle_of_fifths() {
     );
     assert!(KeySignature::new(0).altered_letters().is_empty());
 }
+
+#[test]
+fn scale_and_generated_material_keep_their_declared_key() {
+    use keybard::exercise::{Exercise, Study};
+    use keybard::music::PitchClass;
+    assert_eq!(
+        BuiltinSong::Scale.load().unwrap().key(),
+        KeySignature::new(0)
+    );
+    for root in 0..12 {
+        let study = Study {
+            kind: Exercise::Scale,
+            tonic: PitchClass::from_semitone(root),
+            seed: 0,
+        };
+        let song = study.load().unwrap();
+        let key = song.key();
+        for (step, note) in song.notes()[..8].iter().enumerate() {
+            let written = key.spell(note.pitch);
+            assert_eq!(key.accidental_to_show(written), None, "{root} {step}");
+            assert_eq!(
+                written.diatonic_step(),
+                key.spell(song.notes()[0].pitch).diatonic_step() + step as i32
+            );
+        }
+        let rhythm = Study {
+            kind: Exercise::Rhythm,
+            ..study
+        }
+        .load()
+        .unwrap();
+        assert_eq!(rhythm.key(), key);
+    }
+}

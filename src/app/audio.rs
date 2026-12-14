@@ -12,17 +12,27 @@ use rodio::source::Zero;
 use rodio::stream::DeviceSinkError;
 use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, Sample, SampleRate, Source};
 
-use super::Phase;
+use super::audio_clock::{OutputTiming, Planner};
+use super::input::{InputSource, KeyEdge, MidiEcho, NoteInput};
+use super::transport::{Metronome, Transport};
+use super::voices::{LiveKeys, PedalChange};
+use super::{ActiveSong, Judge, Phase};
 use crate::dynamics::Velocity;
 use crate::music::MidiNote;
 use crate::song::Seconds;
-use crate::synth::{self, PianoVoice, Room, Soundboard};
+use crate::synth::{self, Instrument, Room, Soundboard};
+use keybard_clock::{CountSamples, Scheduled};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 /// Request to sound a note.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct PlayTone {
     pub note: MidiNote,
-    pub duration: Seconds,
+    /// Live attacks last until the key or sustain pedal is released.
+    pub duration: Option<Seconds>,
     pub velocity: Velocity,
 }
 
@@ -84,6 +94,12 @@ struct Output {
     /// Kept alive: dropping it closes the device.
     _sink: MixerDeviceSink,
     piano: Mixer,
+    clock: Arc<AtomicU64>,
+    planner: Planner,
+    score_pool: synth::VoicePool<64>,
+    live_pool: synth::VoicePool<64>,
+    live: LiveKeys,
+    open: synth::OpenStrings,
 }
 
 impl Output {
@@ -92,12 +108,22 @@ impl Output {
             rodio::mixer::mixer(ChannelCount::MIN, sample_rate());
         // Silence keeps the mixer, and so the room, going between notes.
         piano.add(Zero::new(ChannelCount::MIN, sample_rate()));
-        sink.mixer()
-            .add(Synthesised(Room::new(Soundboard::new(notes))));
+        let clock = Arc::new(AtomicU64::new(0));
+        let open = synth::OpenStrings::default();
+        let bridge = synth::Sympathetic::new(CountSamples(notes, clock.clone()), open.clone());
+        sink.mixer().add(Synthesised(
+            Room::new(Soundboard::new(bridge)).map(synth::limit),
+        ));
         Self {
             id,
             _sink: sink,
             piano,
+            clock,
+            planner: Planner::default(),
+            score_pool: Default::default(),
+            live_pool: Default::default(),
+            live: LiveKeys::default(),
+            open,
         }
     }
 }
@@ -138,7 +164,7 @@ impl AudioOutput {
     }
 }
 
-fn open_output(device: Device) -> Result<MixerDeviceSink, DeviceSinkError> {
+pub(super) fn open_output(device: Device) -> Result<MixerDeviceSink, DeviceSinkError> {
     DeviceSinkBuilder::from_device(device.clone())?
         .with_buffer_size(BufferSize::Fixed(BUFFER_FRAMES))
         .open_stream()
@@ -149,23 +175,107 @@ fn open_output(device: Device) -> Result<MixerDeviceSink, DeviceSinkError> {
 }
 
 pub fn plugin(app: &mut App) {
-    app.insert_non_send(AudioOutput {
-        host: cpal::default_host(),
-        next_check: Instant::now(),
-        stream: None,
-    })
-    .add_systems(Update, play_tones.in_set(Phase::Present));
+    app.init_resource::<Instrument>()
+        .init_resource::<OutputTiming>()
+        .insert_non_send(AudioOutput {
+            host: cpal::default_host(),
+            next_check: Instant::now(),
+            stream: None,
+        })
+        .add_systems(
+            Update,
+            (play_tones, play_live).chain().in_set(Phase::Present),
+        );
 }
 
-fn play_tones(mut requests: MessageReader<PlayTone>, mut output: NonSendMut<AudioOutput>) {
+fn play_tones(
+    mut output: NonSendMut<AudioOutput>,
+    instrument: Res<Instrument>,
+    song: Res<ActiveSong>,
+    transport: Res<Transport>,
+    judge: Res<Judge>,
+    click: Res<Metronome>,
+    offset: Res<OutputTiming>,
+) {
     output.refresh();
-    let Some(Output { piano, .. }) = &output.stream else {
-        requests.clear();
+    let Some(Output {
+        piano,
+        clock,
+        planner,
+        score_pool,
+        ..
+    }) = &mut output.stream
+    else {
         return;
     };
-    requests.read().for_each(|tone| {
-        let held = Seconds(tone.duration.0.max(MIN_DURATION.0));
-        let voice = Synthesised(PianoVoice::new(tone.note, held, tone.velocity));
-        piano.add(voice.amplify(VOLUME));
-    });
+    planner.update(
+        &song.0,
+        &transport,
+        &judge.0,
+        *click,
+        offset.0,
+        clock.load(Ordering::Relaxed),
+        |tone, start, active| {
+            let Some(duration) = tone.duration else {
+                return;
+            };
+            let voice = instrument.voice(
+                tone.note,
+                Seconds(duration.0.max(MIN_DURATION.0)),
+                tone.velocity,
+            );
+            let scheduled = Scheduled::new(voice, clock.clone(), start, active);
+            piano.add(Synthesised(score_pool.start(scheduled)).amplify(VOLUME));
+        },
+    );
+}
+
+fn play_live(
+    mut output: NonSendMut<AudioOutput>,
+    instrument: Res<Instrument>,
+    mut notes: MessageReader<NoteInput>,
+    mut changes: MessageReader<PedalChange>,
+    echo: Res<MidiEcho>,
+    transport: Res<Transport>,
+    song: Res<ActiveSong>,
+) {
+    let Some(Output {
+        live,
+        piano,
+        open,
+        live_pool,
+        ..
+    }) = &mut output.stream
+    else {
+        notes.clear();
+        changes.clear();
+        return;
+    };
+    if *echo == MidiEcho::Mute {
+        live.silence(InputSource::Midi);
+    }
+    if song.is_changed() || transport.state != super::transport::PlayState::Playing {
+        live.silence(InputSource::Autopilot);
+    }
+    // Keep exact CC64/key order even when one callback batch contains both.
+    let mut pedals = changes.read().peekable();
+    let mut midi_count = 0;
+    for input in notes.read() {
+        if input.source == InputSource::Midi {
+            while let Some(change) = pedals.next_if(|p| p.after_notes <= midi_count) {
+                live.pedal(change.pedal);
+            }
+            midi_count += 1;
+        }
+        match input.edge {
+            KeyEdge::Down if echo.sounds(input.source) => {
+                let voice = live.press_with(&instrument, input.source, input.note, input.velocity);
+                piano.add(Synthesised(live_pool.start(voice)).amplify(VOLUME));
+            }
+            KeyEdge::Up => live.release(input.source, input.note),
+            KeyEdge::Down => {}
+        }
+    }
+    pedals.for_each(|change| live.pedal(change.pedal));
+    live.update_dampers(open, *echo == MidiEcho::Mute);
 }

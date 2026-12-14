@@ -200,9 +200,10 @@ fn the_hud_chases_your_personal_best_live() {
     std::fs::write(
         &path,
         format!(
-            "{}\t{}\t400\t0.5\t1\ttest\n",
+            "{}\t{}\t400\t0.5\t1\t{}\n",
             PlayMode::Play.label(),
-            Hands::Both.label()
+            Hands::Both.label(),
+            song().id()
         ),
     )
     .unwrap();
@@ -253,7 +254,7 @@ fn personal_bests_are_saved_to_disk() {
     let records = Records::load(&path).unwrap();
     let best = records
         .best(&RecordKey {
-            title: "test".to_owned(),
+            song: song().id(),
             mode: PlayMode::Wait,
             hands: Hands::Both,
         })
@@ -679,5 +680,137 @@ fn the_hud_says_when_midi_notes_are_muted() {
         h.ui_texts().iter().any(|t| t == "MIDI muted"),
         "{:?}",
         h.ui_texts()
+    );
+}
+
+#[test]
+fn two_presses_in_a_slow_frame_keep_their_own_times() {
+    for mode in [PlayMode::Play, PlayMode::Wait] {
+        let mut h = Harness::new(song(), mode);
+        h.world().resource_mut::<Transport>().time = Seconds(-0.1);
+        h.app
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                200,
+            )));
+        for (key, ms) in [(48, 100), (60, 180)] {
+            h.world().write_message(NoteInput {
+                note: n(key),
+                edge: KeyEdge::Down,
+                source: InputSource::Midi,
+                velocity: keybard::dynamics::Velocity::DEFAULT,
+                frame_offset: Duration::from_millis(ms),
+            });
+        }
+        h.app.update();
+        assert_eq!(h.status(C3), NoteStatus::Hit(Timing::Perfect));
+        assert_eq!(h.status(C4), NoteStatus::Hit(Timing::Great));
+        let expected = if mode == PlayMode::Wait { 0.02 } else { 0.1 };
+        assert!((h.time().0 - expected).abs() < 0.001);
+    }
+}
+
+#[test]
+fn slow_autopilot_jitter_stays_inside_the_hit_window() {
+    let mut h = Harness::with(song(), PlayMode::Wait, Player::Autopilot, Saves::memory());
+    let mut transport = h.world().resource_mut::<Transport>();
+    transport.time = Seconds(-0.10);
+    transport.speed = Speed::MIN;
+    h.frames(40);
+    assert_eq!(h.score().wrong, 0);
+    assert_eq!(h.score().hits(), 2);
+}
+
+#[test]
+fn edited_runs_keep_feedback_but_cannot_set_records() {
+    for key in [
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowRight,
+        KeyCode::ArrowUp,
+        KeyCode::F6,
+    ] {
+        let mut h = Harness::new(song(), PlayMode::Play);
+        h.run_until(0.);
+        h.midi(60, KeyEdge::Down);
+        h.tap(key);
+        h.run_until(4.4);
+        h.frames(30);
+        let result = h.world().resource::<LastResult>();
+        assert_eq!(result.submission, Submission::Practice, "{key:?}");
+        assert!(result.new_achievements.is_empty());
+        assert!(result.score.hits() > 0);
+        h.tap(KeyCode::Backspace);
+        h.run_until(0.);
+        h.midi(60, KeyEdge::Down);
+        h.run_until(4.4);
+        h.frames(30);
+        assert_eq!(
+            h.world().resource::<LastResult>().submission,
+            Submission::NewBest { previous: None }
+        );
+    }
+}
+
+#[test]
+fn held_keys_keep_their_original_pitch_and_owner() {
+    let mut h = Harness::new(song(), PlayMode::Listen);
+    h.key(KeyCode::KeyZ, ButtonState::Pressed);
+    h.tap(KeyCode::Equal);
+    h.key(KeyCode::KeyZ, ButtonState::Released);
+    assert!(h.world().resource::<HeldKeys>().0.is_empty());
+    for key in [KeyCode::Comma, KeyCode::KeyQ] {
+        h.key(key, ButtonState::Pressed);
+    }
+    h.key(KeyCode::Comma, ButtonState::Released);
+    assert!(h.world().resource::<HeldKeys>().0.contains(&n(72)));
+    h.midi(72, KeyEdge::Down);
+    h.key(KeyCode::KeyQ, ButtonState::Released);
+    assert!(h.world().resource::<HeldKeys>().0.contains(&n(72)));
+    h.midi(72, KeyEdge::Up);
+    assert!(h.world().resource::<HeldKeys>().0.is_empty());
+}
+
+#[test]
+fn losing_focus_and_typing_release_only_computer_keys() {
+    use keybard::app::controls::Typing;
+    let mut h = Harness::new(song(), PlayMode::Listen);
+    h.midi(70, KeyEdge::Down);
+    h.key(KeyCode::KeyZ, ButtonState::Pressed);
+    h.world()
+        .write_message(bevy::input::keyboard::KeyboardFocusLost);
+    h.frames(1);
+    assert_eq!(h.world().resource::<HeldKeys>().0, [n(70)].into());
+    h.key(KeyCode::KeyX, ButtonState::Pressed);
+    h.world().resource_mut::<Typing>().0 = Some(String::new());
+    h.key(KeyCode::KeyX, ButtonState::Released);
+    assert_eq!(h.world().resource::<HeldKeys>().0, [n(70)].into());
+}
+
+#[test]
+fn finished_human_take_is_flushed_once_when_the_app_closes() {
+    let dir = tempfile::tempdir().unwrap();
+    let saves = Saves::at(dir.path());
+    let path = saves.file(&saves.current(), SaveFile::History).unwrap();
+    let mut h = Harness::with(song(), PlayMode::Play, Player::Human, saves);
+    h.run_until(4.4);
+    h.frames(30);
+    assert_eq!(h.transport().state, PlayState::Finished);
+    drop(h);
+    assert!(path.is_file());
+    let mut db = keybard::history::History::open(&path).unwrap();
+    let rows = db.recent(10).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].missed, 4);
+    assert_eq!(rows[0].kind, "full");
+    let report = std::process::Command::new(env!("CARGO_BIN_EXE_keybard"))
+        .arg("--data-dir")
+        .arg(dir.path())
+        .arg("--history")
+        .output()
+        .unwrap();
+    assert!(report.status.success());
+    assert!(
+        String::from_utf8(report.stdout)
+            .unwrap()
+            .contains("4 missed")
     );
 }

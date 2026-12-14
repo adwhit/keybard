@@ -1,22 +1,23 @@
 //! Note input from the computer keyboard and from MIDI devices.
 
-use std::collections::HashSet;
+use bevy::input::keyboard::{KeyboardFocusLost, KeyboardInput};
+use std::collections::{HashMap, HashSet};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use crossbeam_channel::{Receiver, Sender};
 use tracing::{debug, info, warn};
 
 use super::audio::PlayTone;
-use super::controls::{Control, not_typing};
+use super::controls::{Control, Typing, not_typing};
 use super::transport::{PlayState, Transport};
+use super::voices::{Pedal, PedalChange};
 use super::{ActiveSong, Feedback, Judge, MidiInput, Phase};
 use crate::dynamics::{self, Touch, Velocity};
-use crate::midi_port::{PortAction, PortChoice, next_action};
+use crate::midi_port::{MidiClock, PortAction, PortChoice, next_action};
 use crate::music::MidiNote;
 use crate::performance::PressOutcome;
-use crate::song::Seconds;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyEdge {
@@ -24,9 +25,9 @@ pub enum KeyEdge {
     Up,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InputSource {
-    ComputerKeyboard,
+    ComputerKeyboard(KeyCode),
     Midi,
     Autopilot,
 }
@@ -34,6 +35,8 @@ pub enum InputSource {
 /// A piano key went down or up.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct NoteInput {
+    /// Elapsed playback time within this update, before speed scaling.
+    pub frame_offset: Duration,
     pub note: MidiNote,
     pub edge: KeyEdge,
     pub source: InputSource,
@@ -41,15 +44,45 @@ pub struct NoteInput {
 }
 
 /// Keys the player is currently holding.
-#[derive(Resource, Default)]
-pub struct HeldKeys(pub HashSet<MidiNote>);
+#[derive(Resource, Debug, Default)]
+pub struct HeldKeys(pub HashSet<MidiNote>, HashSet<(InputSource, MidiNote)>);
+
+impl HeldKeys {
+    pub(super) fn update(&mut self, input: &NoteInput) {
+        let key = (input.source, input.note);
+        match input.edge {
+            KeyEdge::Down => {
+                self.1.insert(key);
+                self.0.insert(input.note);
+            }
+            KeyEdge::Up => {
+                self.1.remove(&key);
+                if !self.1.iter().any(|(_, note)| *note == input.note) {
+                    self.0.remove(&input.note);
+                }
+            }
+        }
+    }
+}
 
 /// Note that the bottom row of the computer keyboard maps to (`Z` key).
 #[derive(Resource)]
 struct ComputerKeyboardBase(MidiNote);
 
 #[derive(Resource)]
-struct MidiReceiver(Receiver<(MidiNote, KeyEdge, Velocity)>);
+struct MidiReceiver(Receiver<MidiEvent>);
+
+enum MidiEvent {
+    Key(TimedKey),
+    Pedal(Pedal),
+}
+
+struct TimedKey {
+    at: Instant,
+    note: MidiNote,
+    edge: KeyEdge,
+    velocity: Velocity,
+}
 
 /// Two-row "tracker" layout: Z-row is one octave, Q-row the next.
 const COMPUTER_KEYS: [(KeyCode, i16); 32] = [
@@ -87,10 +120,6 @@ const COMPUTER_KEYS: [(KeyCode, i16); 32] = [
     (KeyCode::KeyP, 28),
 ];
 
-/// Fixed length for tones triggered by key presses (we can't know how long
-/// the key will be held when the sound starts).
-const PRESS_TONE: Seconds = Seconds(0.6);
-
 /// Whether notes from the MIDI keyboard also sound through keybard. A
 /// keyboard with its own speakers sounds them already; muting stops the
 /// doubled sound. Only your MIDI presses are muted: computer keys, and
@@ -104,7 +133,7 @@ pub enum MidiEcho {
 }
 
 impl MidiEcho {
-    fn sounds(self, source: InputSource) -> bool {
+    pub(super) fn sounds(self, source: InputSource) -> bool {
         !(self == Self::Mute && source == InputSource::Midi)
     }
 }
@@ -112,6 +141,7 @@ impl MidiEcho {
 pub fn plugin(midi_input: MidiInput, echo: MidiEcho) -> impl Fn(&mut App) {
     move |app: &mut App| {
         app.add_message::<NoteInput>()
+            .add_message::<PedalChange>()
             .init_resource::<HeldKeys>()
             .insert_resource(echo)
             .add_systems(Update, toggle_echo.in_set(Phase::Input))
@@ -120,16 +150,9 @@ pub fn plugin(midi_input: MidiInput, echo: MidiEcho) -> impl Fn(&mut App) {
             ))
             .add_systems(
                 Update,
-                (computer_keyboard, shift_octave)
-                    .run_if(not_typing)
+                (shift_octave.run_if(not_typing), computer_keyboard)
+                    .chain()
                     .in_set(Phase::Input),
-            )
-            .add_systems(
-                Update,
-                judge_presses
-                    .in_set(Phase::Simulate)
-                    .after(super::transport::controls)
-                    .before(super::transport::advance),
             );
         match &midi_input {
             MidiInput::Enabled(choice) => {
@@ -163,26 +186,45 @@ fn shift_octave(keys: Res<ButtonInput<KeyCode>>, mut base: ResMut<ComputerKeyboa
 }
 
 fn computer_keyboard(
-    keys: Res<ButtonInput<KeyCode>>,
+    mut keys: MessageReader<KeyboardInput>,
+    mut focus: MessageReader<KeyboardFocusLost>,
+    typing: Res<Typing>,
     base: Res<ComputerKeyboardBase>,
+    mut pressed: Local<HashMap<KeyCode, MidiNote>>,
     mut out: MessageWriter<NoteInput>,
 ) {
-    let events = COMPUTER_KEYS.iter().filter_map(|&(code, offset)| {
-        let edge = if keys.just_pressed(code) {
-            KeyEdge::Down
-        } else if keys.just_released(code) {
-            KeyEdge::Up
-        } else {
-            return None;
-        };
-        base.0.offset(offset).map(|note| NoteInput {
-            note,
-            edge,
-            source: InputSource::ComputerKeyboard,
-            velocity: Velocity::DEFAULT,
-        })
-    });
-    out.write_batch(events);
+    let event = |code, note, edge| NoteInput {
+        frame_offset: Duration::ZERO,
+        note,
+        edge,
+        source: InputSource::ComputerKeyboard(code),
+        velocity: Velocity::DEFAULT,
+    };
+    if focus.read().count() > 0 || typing.0.is_some() {
+        keys.clear();
+        out.write_batch(
+            pressed
+                .drain()
+                .map(|(code, note)| event(code, note, KeyEdge::Up)),
+        );
+        return;
+    }
+    // Resolve pitch once at key-down. A later octave change only affects new presses.
+    for key in keys.read() {
+        let code = key.key_code;
+        if !key.state.is_pressed() {
+            if let Some(note) = pressed.remove(&code) {
+                out.write(event(code, note, KeyEdge::Up));
+            }
+        } else if !key.repeat
+            && !pressed.contains_key(&code)
+            && let Some((_, offset)) = COMPUTER_KEYS.iter().find(|(k, _)| *k == code)
+            && let Some(note) = base.0.offset(*offset)
+        {
+            pressed.insert(code, note);
+            out.write(event(code, note, KeyEdge::Down));
+        }
+    }
 }
 
 /// What the MIDI listener is up to, for the HUD.
@@ -220,41 +262,70 @@ fn midi_status(rx: Res<MidiStatusReceiver>, mut status: ResMut<MidiStatus>) {
     }
 }
 
-fn midi_keyboard(rx: Res<MidiReceiver>, mut out: MessageWriter<NoteInput>) {
-    out.write_batch(rx.0.try_iter().map(|(note, edge, velocity)| NoteInput {
-        note,
-        edge,
-        source: InputSource::Midi,
-        velocity,
-    }));
+fn midi_keyboard(
+    rx: Res<MidiReceiver>,
+    time: Res<Time>,
+    mut out: MessageWriter<NoteInput>,
+    mut pedals: MessageWriter<PedalChange>,
+) {
+    let now = Instant::now();
+    let mut after_notes = 0;
+    for event in rx.0.try_iter() {
+        match event {
+            MidiEvent::Pedal(pedal) => {
+                pedals.write(PedalChange { pedal, after_notes });
+            }
+            MidiEvent::Key(key) => {
+                out.write(NoteInput {
+                    frame_offset: time
+                        .delta()
+                        .saturating_sub(now.saturating_duration_since(key.at)),
+                    note: key.note,
+                    edge: key.edge,
+                    velocity: key.velocity,
+                    source: InputSource::Midi,
+                });
+                after_notes += 1;
+            }
+        }
+    }
 }
 
-#[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
-fn judge_presses(
-    mut inputs: MessageReader<NoteInput>,
-    mut held: ResMut<HeldKeys>,
-    mut judge: ResMut<Judge>,
-    transport: Res<Transport>,
-    song: Res<ActiveSong>,
-    mut tones: MessageWriter<PlayTone>,
-    mut feedback: MessageWriter<Feedback>,
-    echo: Res<MidiEcho>,
+#[expect(
+    clippy::too_many_arguments,
+    reason = "shared playback state and event sinks"
+)]
+pub(super) fn apply_input(
+    input: &NoteInput,
+    held: &mut HeldKeys,
+    judge: &mut Judge,
+    transport: &Transport,
+    song: &ActiveSong,
+    tones: &mut MessageWriter<PlayTone>,
+    feedback: &mut MessageWriter<Feedback>,
+    echo: MidiEcho,
 ) {
-    inputs.read().for_each(|input| match input.edge {
+    held.update(input);
+    match input.edge {
         KeyEdge::Down => {
-            held.0.insert(input.note);
             if echo.sounds(input.source) {
                 tones.write(PlayTone {
                     note: input.note,
-                    duration: PRESS_TONE,
+                    duration: None,
                     velocity: input.velocity,
                 });
             }
             let judging = transport.mode().is_scored() && transport.state == PlayState::Playing;
             if judging {
-                let outcome = judge
-                    .0
-                    .press(&song.0, input.note, transport.time, transport.speed);
+                let outcome = if input.source == InputSource::Midi {
+                    judge
+                        .0
+                        .press_midi(&song.0, input.note, transport.time, transport.speed)
+                } else {
+                    judge
+                        .0
+                        .press(&song.0, input.note, transport.time, transport.speed)
+                };
                 debug!(note = %input.note, source = ?input.source, ?outcome, "judged press");
                 // Only a MIDI keyboard knows how hard the key went down.
                 if let (PressOutcome::Hit(judgement), InputSource::Midi) = (outcome, input.source) {
@@ -276,16 +347,20 @@ fn judge_presses(
                         pressed: input.note,
                         expected: judge
                             .0
-                            .expected_near(&song.0, input.note, transport.time)
+                            .expected_near(&song.0, transport.speed, input.note, transport.time)
                             .map(|id| song.0.note(id).pitch),
                     },
                 });
             }
         }
         KeyEdge::Up => {
-            held.0.remove(&input.note);
+            if !held.0.contains(&input.note)
+                && transport.mode() == crate::performance::PlayMode::Play
+            {
+                judge.0.release(input.note, transport.time);
+            }
         }
-    });
+    }
 }
 
 fn toggle_echo(mut controls: MessageReader<Control>, mut echo: ResMut<MidiEcho>) {
@@ -323,15 +398,12 @@ const PORT_POLL: Duration = Duration::from_secs(1);
 /// Watch MIDI input ports on a background thread: connect to the chosen
 /// keyboard whenever it's plugged in, and let go when it's unplugged. The
 /// thread owns the connection for the lifetime of the app.
-fn spawn_midi_listener(
-    tx: Sender<(MidiNote, KeyEdge, Velocity)>,
-    status: Sender<MidiStatus>,
-    choice: PortChoice,
-) {
+fn spawn_midi_listener(tx: Sender<MidiEvent>, status: Sender<MidiStatus>, choice: PortChoice) {
     let spawned = thread::Builder::new()
         .name("midi-input".into())
         .spawn(move || {
-            let mut connection: Option<(String, midir::MidiInputConnection<()>)> = None;
+            let mut connection: Option<(String, midir::MidiInputConnection<HashSet<MidiNote>>)> =
+                None;
             let mut reported: Option<MidiStatus> = None;
             // The app may already be gone; status updates are best-effort.
             let mut report = |s: MidiStatus| {
@@ -364,23 +436,49 @@ fn spawn_midi_listener(
                     }),
                     PortAction::Disconnect => {
                         if let Some((name, open)) = connection.take() {
-                            open.close();
+                            // Closing joins the callback, so releases are queued after all its notes.
+                            let (_, held) = open.close();
+                            let _ = tx.send(MidiEvent::Pedal(Pedal::Up));
+                            let at = Instant::now();
+                            for note in held {
+                                let _ = tx.send(MidiEvent::Key(TimedKey {
+                                    at,
+                                    note,
+                                    edge: KeyEdge::Up,
+                                    velocity: Velocity::DEFAULT,
+                                }));
+                            }
                             report(MidiStatus::Unplugged(name));
                         }
                     }
                     PortAction::Connect(index) => {
                         let name = names[index].clone();
                         let tx = tx.clone();
+                        let mut clock = MidiClock::default();
                         let opened = input.connect(
                             &ports[index],
                             "keybard-input",
-                            move |_stamp, bytes, _| {
-                                if let Some(event) = parse_midi_message(bytes) {
+                            move |stamp, bytes, held: &mut HashSet<MidiNote>| {
+                                if let Some(pedal) = Pedal::parse(bytes) {
+                                    let _ = tx.send(MidiEvent::Pedal(pedal));
+                                } else if let Some((note, edge, velocity)) =
+                                    parse_midi_message(bytes)
+                                {
+                                    match edge {
+                                        KeyEdge::Down => held.insert(note),
+                                        KeyEdge::Up => held.remove(&note),
+                                    };
+                                    let at = clock.instant(stamp, Instant::now());
                                     // The receiver only disappears when the app exits.
-                                    let _ = tx.send(event);
+                                    let _ = tx.send(MidiEvent::Key(TimedKey {
+                                        at,
+                                        note,
+                                        edge,
+                                        velocity,
+                                    }));
                                 }
                             },
-                            (),
+                            HashSet::new(),
                         );
                         match opened {
                             Ok(open) => {

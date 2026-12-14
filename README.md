@@ -19,14 +19,19 @@ A falling-bars piano trainer in the style of Synthesia, written in Rust with
 
 ## Running
 
-Needs a recent stable Rust toolchain and [`just`](https://just.systems)
-(pinned in `mise.toml`).
+Needs a recent stable Rust toolchain, [`just`](https://just.systems)
+(pinned in `mise.toml`) and the SQLite development library. The macOS SDK
+includes SQLite. On Debian and Ubuntu the package is `libsqlite3-dev`.
 
 ```bash
 just run                           # open the start screen (release build)
 just play --song twinkle           # straight into a song, Play mode
 just play --song twinkle --mode wait
 just play-midi path/to/song.mid
+just history                       # latest 20 scored attempts for this player
+just tracks path/to/song.mid       # list track numbers, notes, drums and ranges
+just play-midi path/to/song.mid --tracks 2:right --mode listen
+just play --midi-dir scores
 just play --mode play --autopilot  # watch the built-in player go for a full combo
 just smoke                         # whole song headlessly, no window/GPU/audio
 just snapshot                      # render PNGs offscreen into target/snapshots
@@ -99,6 +104,50 @@ along doesn't press them. **Done** (Csus4) brings back the pause panel, and
 Resume carries on from where you were looking; the pause cluster or Space
 carry on straight away.
 
+In **Inspect**, click or drag the time ruler above the keys. **Snap** cycles
+through the nearest beat, the start of the containing bar and free seeking.
+**+** and **−** zoom around the playhead. The white line marks your position.
+The strip colours show historical bar accuracy for the current player, song,
+hands, speed and Play or Wait setting. Alternating dark bars have no matching
+history. Seeking on the ruler exits a running drill and makes the take practice.
+
+To repeat a passage, move to its first bar and choose **Set start**, then
+move to its final bar and choose **Set end**. The purple underline includes
+both bars. **Save as** lets you name the section with the computer keyboard.
+Enter saves and Esc cancels. Reusing a name updates its range. **Recall**
+cycles through the saved sections by name. **Drill** starts the selected
+bars with a lead-in. Named sections live in each profile's `sections/`
+directory, keyed by song content.
+
+In **Play** or **Wait**, pause and open **Inspect** to see your **Daily lesson**.
+Start it to practise one bar at the current speed. Aim for a Perfect on every
+note with no wrong presses. The loop pauses on success. Return to Inspect for
+the next bar or to see when the next review is due.
+
+Lessons use the current player's saved history for this song, speed, mode
+and hand selection. They prioritise retries, then overdue reviews, then new
+bars. Only complete bars count. The final attempt each local day determines
+the outcome. Successful reviews are due after 1, 3, 7, 14 and then 30 days.
+Early successes keep the existing date. A lapse makes that bar due again.
+Wrong presses affect scheduling only when the take covers one bar, since
+the history records them per take. In-memory sessions have no saved history.
+
+Inspect also offers three ways to focus practice.
+
+- **Transition** repeats the bar before the playhead and the bar containing it.
+  At the start of the song this uses the first two bars.
+- **Build up** starts at the selection’s first bar and includes the first bar
+  with notes for your chosen hands. Two consecutive clean passes add the next
+  playable bar. The speed stays fixed until you reach the whole passage.
+- **Hands** rehearses the right hand, then the left, then both. Two consecutive
+  clean passes advance each solo stage. Choose a passage containing both parts.
+  Your usual hand choice returns when you exit the drill.
+
+Build up and Hands require Play or Wait. A miss or wrong note breaks the pair
+of clean passes. Restarting or changing speed or Wait resets the pair. Choosing
+hands manually ends staged training. Once you reach the final stage, the usual
+speed trainer takes over.
+
 **Just play** (start screen, chord A) is for noodling: no song, no score,
 just the piano. Whatever you hold is named in big letters, with the bass
 note after a slash when it isn't the root (E G C is "C/E"); anything that
@@ -138,12 +187,23 @@ or the keybard menu) lists everyone to pick from, and **New player** lets you
 type a name (Enter adds it, Esc cancels; while typing, the computer keys type
 rather than play). keybard remembers who played last.
 
+On the start screen, press **/** and type part of a title. **Tab** cycles
+through matches, **Enter** selects one and **Esc** cancels. **F10** stars
+or unstars the selected song. **F11** jumps to the next favourite and
+**F12** cycles through the last 20 songs played or listened to. Browsing
+alone leaves recent songs unchanged. Each player keeps their own favourites,
+recent songs and song-specific speed, hands and Wait choices in
+`collection.tsv`. Songs without preferences inherit the current setup.
+
 Settings save themselves as you change them: Wait, hands, sight-reading,
 metronome, fingering, note names, MIDI mute, the last song and chord-book progress. Give
 `--mode` (play, listen, or wait: play with Wait on), `--hands`, `--song`,
 `--sight-reading` or `--mute-midi` to override them for a run; `--player NAME` plays as someone else (created if new) and
 `--data-dir DIR` keeps everything somewhere else. Headless and snapshot runs
-keep nothing unless given `--data-dir`.
+keep nothing unless given `--data-dir`. With `--autopilot`, demos always use
+a temporary profile, even when given `--player` or `--data-dir`.
+Headless, non-looping demos with `--no-midi` advance in fixed 60 Hz steps
+without waiting for wall-clock playback.
 
 A finished listen ends on a card: **Play it** (start it over for you to
 play), **Listen again** or **Start screen**.
@@ -151,6 +211,25 @@ play), **Listen again** or **Start screen**.
 Laptop playback requests a small audio buffer for more responsive keypresses
 and falls back to standard playback if the output device rejects it. Playback
 follows the system default output when you connect or disconnect headphones.
+
+Live notes follow key-down and key-up, with a damper tail on release.
+A MIDI sustain pedal (CC64, down at 64 or above) holds released MIDI notes
+until pedal-up or another strike of that pitch. Unplugging the keyboard or
+muting MIDI releases those voices. A lost release has a 60-second fallback.
+Held keys also raise the corresponding dampers for sympathetic resonance.
+With the sustain pedal down all 88 modelled strings can ring in response to
+the mix. The live mixer couples each string at its first two partials.
+In Play mode the results compare total key-down time with written duration
+for notes you hit and released. Pedal sustain does not extend this measure.
+
+Accompaniment and clicks are queued 250 ms ahead on the 48 kHz mixer clock.
+Wait mode only queues through the next required note. Pausing, seeking and
+changing speed cancel pending attacks. A longer stall can still delay new
+events. Use `--output-offset-ms 40` to start scheduled sounds 40 ms earlier
+for a slow audio route, or a negative value to delay them (range ±150 ms).
+The output offset leaves live presses alone. Pass the same setting to
+`just calibrate --output-offset-ms 40` so the exercise subtracts that advance
+from its suggested MIDI grading offset.
 
 On macOS, playing a MIDI keyboard refreshes the display sleep timer.
 
@@ -188,8 +267,28 @@ Alberti figure, and add little runs where the tune holds and an ending.
 Every bar of a built-in score must add up to the time signature, or it won't
 load (a slip in one bar would shift everything after it).
 
-Any Standard MIDI File works too: with two or more note tracks the first is
-the right hand, and with a single track the split is at middle C.
+Drop a MIDI file or folder onto the window to add songs to the library.
+The background scan includes subfolders, sorts by path and skips symlinks,
+unplayable files and extensions other than `.mid` and `.midi`. The start
+screen selects the first imported song. During a take, imports join the
+song list without switching songs. Use `--midi-dir DIR` to scan at startup.
+Keybard saves absolute paths, track assignments and percussion choices in
+`library.tsv` in the data directory shared by local players. Keep the original
+files in place. Missing files reappear on the next launch after reconnecting
+a drive. A score marked `~` estimates difficulty from notes per second, pitch
+range, hand use and simultaneous attacks.
+
+Keybard reads Standard MIDI Files with metrical timing. Channel 10 percussion
+is excluded by default. Pass `--include-drums` with a file to play it as piano
+notes. Use `just tracks FILE` to find track numbers, counting from one and
+including conductor tracks. With `--tracks 2:right,3:left`, only those two
+parts play and all tempo and meter changes still apply. Assign a single track
+to preview it with `--mode listen`. Without a mapping, with two or more note
+tracks the first is the right hand. With a single track the split is at middle C.
+The metronome, staff, bar lines and practice loops follow tempo and meter
+changes. A 6/8 bar has six eighth-note clicks with an accent on the first.
+A meter change starts a new bar. The count-in uses the opening tempo and meter.
+SMPTE timing and grids requiring more than one million pulses are unsupported.
 
 The start screen offers a **challenge** (chord F): a dare from the song book
 matched to how well you play, such as "Ode to Joy at 125% speed: no misses",
@@ -228,8 +327,17 @@ away, plus one toggle:
 
 ### Sound
 
-Notes play through a modelled piano (`src/synth.rs`), synthesised rather than
-sampled. Each note is up to 64 overtones (`src/synth/strings.rs`), shaped by
+Choose `--piano grand` (default), `mellow` or `bright` for live playing,
+accompaniment and WAV rendering. Try `just listen twinkle --piano mellow`.
+To use your own recordings, pass `--samples DIR` with WAVs named by MIDI
+number (`60.wav` for middle C). Keybard preloads mono or stereo PCM or float
+recordings at 8–192 kHz, up to 512 MiB decoded to mono. Each note uses the
+nearest sample within six semitones, played once, or falls back to synthesis.
+Live playing and accompaniment each have 64 voices. Older voices fade out
+over 5 ms at the limit. A soft limiter rounds off peaks without lookahead.
+Offline WAV renders use a temporary profile.
+
+The modelled piano (`src/synth.rs`) uses up to 64 overtones per note (`src/synth/strings.rs`), shaped by
 per-key data fitted to or tuned against real pianos (`src/synth/tables.rs`):
 - **Stiffness and tuning:** stiff strings stretch the overtones sharp, using
   Rigaud's inharmonicity model with the constants
@@ -281,7 +389,7 @@ on every beat while you play, accented on each bar's downbeat.
 
 ### Drilling a section
 
-A drill loops 4 bars: **Drill weakest bars** on the results card (or F3
+The default drill loops 4 bars: **Drill weakest bars** on the results card (or F3
 there), F3 mid-song for the 4 bars you're in, or `--loop 9` to drill bars
 9-12. A drill is a little mode of its own and changes none of your settings.
 When the clock reaches the end of the section it rewinds to a lead-in before
@@ -295,6 +403,12 @@ many passes were clean, and the last pass's hits, misses and wrong notes. The
 section is highlighted on the progress strip. Restart goes back to the
 drill's lead-in. F3 again, **Exit drill** on the pause panel (or the menu bar)
 or leaving for the start screen ends the drill, where you are.
+
+Pausing preserves the current pass. Seeking with the arrows, Inspect beat
+buttons or timeline ends the drill and discards the partial pass. Switching
+from playing to listening also restores your original speed. If a short final note is
+still waiting for a hit at the loop boundary, Play keeps its full late window
+open before counting the pass. The next bar stays silent during that window.
 
 In Wait and Play the loop doubles as a speed trainer. Each clean pass (no
 misses or wrong notes) raises the speed 5%, with a brief "LEVEL UP · 75%", on
@@ -372,6 +486,38 @@ its bottom edge and its finger number on a yellow badge, so you can see shifts
 coming. Finger digits switch between dark and light ink to stay readable on
 every bar colour.
 
+### Ear training
+
+Run `just ear` for twelve ascending intervals. Type the number of semitones
+you hear (1–12). Each distance appears once in shuffled order. The answer
+includes the interval name and both pitches.
+
+Run `just ear echo` for four-note phrases starting on middle C. Enter the
+pitches in order, for example `C4 E4 D4 G4`, or use
+`just ear echo --midi-port Yamaha` and play them when prompted. After five
+seconds of silence the terminal accepts typed answers. Echo grades pitch
+and order only. Use a keyboard with its own sound for audible feedback.
+
+These terminal exercises use the selected piano tone and change daily.
+Use `--seed 29` to repeat a set. Type `r` to replay, `s` to reveal the
+answer or `q` to finish. Results stay in the terminal.
+
+### Generated studies
+
+Run `just exercise scale --tonic G` to practise a G major scale, or
+`just exercise reading --tonic Bb --seed 29` for eight bars of sight-reading.
+The seed defaults to 1. Reusing it in another key keeps the same melody
+and rhythms. The reading exercise starts with falling bars hidden (F6).
+The tonic accepts a letter A–G with an optional sharp or flat.
+
+Other choices are `arpeggio` (two octaves), `triads` (all seven scale degrees),
+`inversions` (root position up through the octave and back), `progression`
+(I–vi–IV–V–I), `voicings` (the same progression with a left-hand bass)
+and `rhythm` (one pitch with syncopation and dotted beats). Use Page Up
+and Page Down to switch studies in the same key. Only voicings uses both
+hands. Try `--mode wait` to work out the notes or `--mode listen` to hear
+them first.
+
 ### Sight-reading
 
 F6 (or `--sight-reading`) hides the falling bars and every keyboard cue (hand
@@ -387,24 +533,119 @@ presses, hits and misses still show.
 only. The computer plays the other hand on time, never scores it, and draws its
 bars as translucent ghosts. Bests are kept separately per hand setting.
 
+Profile files are written to a temporary file in the same directory and then
+atomically replaced. Bests and the last song selection use a fingerprint of
+the music. Renaming a MIDI file preserves its best. Changing the notes,
+timing, hand assignments or velocities gives it a separate best. Earlier
+development builds used titles, and those entries are no longer read.
+
+### Practice history
+
+Run `just history` or `just history --player Alex` to see recent attempts,
+including misses, wrong keys and real-time timing errors in milliseconds.
+Negative bias means early, positive means late. Mean absolute error shows
+how far hits landed from the beat even when early and late hits balance out.
+Accuracy changes compare the same song, hands, mode, speed and loop boundaries.
+Edited runs appear as practice and are excluded from these comparisons.
+
+Each player has a local `practice.sqlite3` under their profile. Diesel writes
+each completed scored take or loop pass in one transaction on a background
+thread. The database contains note grades, signed timing offsets, pitch,
+hand, bar, written and measured key durations, available MIDI velocities,
+loop boundaries, settings at the end of the attempt and newly earned awards.
+Listening, autopilot and empty attempts add no history. A normal shutdown
+drains the queue. If the database cannot keep up with 16 queued attempts,
+Keybard logs a warning and skips the new entry to keep playback responsive.
+
+The `passage_mastery` view groups per-note accuracy and bias by song, bar,
+mode, hands and speed. Use `just history-schema` with the SQLite CLI to
+check the embedded schema in memory. No database service is needed.
+
+### MIDI timing calibration
+
+Run `just calibrate` or `just calibrate --midi-port yamaha`. Listen to four
+lower clicks, then tap a single key in time with each of the next sixteen.
+Use the suggested correction in a run, for example
+`just play --song scale --mode play --midi-offset-ms 65`. Positive values
+subtract delay from MIDI presses. The range is −150 to +150 ms. The default
+is zero and the correction only applies to this launch.
+
+The estimate includes your own timing and the current audio and MIDI route.
+Repeat it to check consistency, particularly after switching headphones.
+It changes grading and the missed-note deadline. It does not make speakers
+respond sooner. Computer key and autopilot timestamps remain unchanged.
+
+### Verifying timing on hardware
+
+The transport accumulates fractional seconds in double precision and
+restarts from the new score position after a seek, loop or Wait stop.
+The frame pacer limits how far ahead it can run to one reported refresh.
+The MIDI clock preserves spacing inside batched callbacks and resets its
+anchor when the device clock moves backwards.
+
+For a physical latency check, list the available inputs with
+`just play --list-midi-ports`. Use the same keyboard, sound output,
+volume and audio route for each comparison. Turn off the keyboard’s local
+sound so the recording contains Keybard’s response alone.
+
+1. Capture a physical key contact or a MIDI trigger reference and the audio
+   output on two channels of one recorder. Note the recorder sample rate
+   and where the reference was taken. A MIDI trigger excludes the keyboard’s
+   own scanning delay.
+2. Play at least 30 isolated notes at a consistent velocity with
+   `just play --open just-play --piano grand`. Repeat with
+   `--samples DIR` using keys with actual recordings in the sample bank.
+3. Measure the samples between each reference and the first audible attack.
+   Convert to milliseconds by multiplying by 1,000 and dividing by the
+   recorder sample rate. Report the median and 95th percentile per route,
+   together with the keyboard, interface, sample bank and buffer settings.
+4. Check repeated strikes, pedal release and MIDI echo answers. Repeat the
+   tap calibration after changing the audio route and record its estimate
+   separately from the measured latency.
+
 ### Scoring (Wait and Play)
 
 Each hit is graded by timing: **Perfect** (within 50ms, 300 points),
 **Great** (within 120ms, 200) or **Good** (within 200ms, 100). In Wait mode,
-time spent waiting counts as lateness. Every 10 hits in a row raise the
+time spent waiting counts as lateness. These windows use real milliseconds at
+every playback speed. MIDI presses within a frame are judged in timestamp order.
+Events older than the current frame are clamped to its start. Every 10 hits in a row raise the
 multiplier, up to x4. A miss or a wrong note resets it. Points also scale
 with play speed: at 75% each hit earns x0.75, at 150% x1.5. The speed chip and
 the pause panel show the multiplier whenever you are off full speed.
+
+For a personal best, achievement or challenge clear, play the full song in
+one pass. Seeking through the music, drilling a section or changing speed,
+hands, Wait or sight-reading during the performance turns it into practice.
+You still get feedback. Restart to make a fresh attempt. You can adjust
+settings during the count-in before playing your first note.
 
 While you play, the score shows the best to chase ("best 5000 | 2800 to go"),
 and "BEST BEATEN!" pops the moment you pass it.
 
 At the end you get a grade (S/A/B/C/D, by accuracy), your points, max combo and
-a breakdown, compared against your personal best for that song and mode. A
-strip of cells shows each bar's accuracy from red to green, and the card names
-your weakest 4-bar stretch: press F3 there to start drilling it in a loop.
+a breakdown, compared against your personal best for that song and mode. The
+accuracy strip runs from red to green. Click a cell to drill from that bar.
+For songs longer than 36 bars each cell represents the weakest judged bar
+in a group. F3 starts a loop at the weakest four-bar stretch.
+
+Open **Pitches** (G minor) to see each pitch’s misses, total judged notes
+and average hit offset in real-time milliseconds. Negative means early.
+Rows with the most misses come first. The heatmap shows miss counts in each
+bar. Green means all hits, red means all misses and dark cells have no
+judged notes. Click any coloured cell to drill from that exact bar at 70%.
+The paging controls cover longer pieces and larger pitch ranges.
+
+For a comparable previous full take the card shows the accuracy change in
+percentage points, the change in misses and, when both takes have hits, the
+change in mean absolute timing error. A negative timing change means a
+smaller error. The history worker fills this in after saving the take.
 Coaching lines underneath give accuracy for each hand, your timing tendency
 ("You rush: hits average 34 ms early") and the notes you missed most.
+The timing breakdown counts early hits, hits within 20 ms and late hits.
+These coaching bands leave the scoring windows unchanged. Chord spread
+averages the gap from first to last hit at each simultaneous written onset
+with at least two played notes.
 **Settings** (B major) opens the settings panel below the results (the
 coaching and unlock lines fold away to make room), so you can change them
 before **Play again**.
@@ -427,7 +668,7 @@ Practice habit: time spent playing (wall-clock, so slowed practice counts in
 full) is logged per day with each player's bests (`practice.tsv`). At least a minute
 on a day extends your day streak. The HUD and results card show the streak and
 today's minutes, and crossing the day's minute announces "3-DAY STREAK!".
-Days follow your local clock.
+Days follow your local clock, including when the app stays open overnight.
 
 Feedback while playing: key flashes on hits (no sparkles), small
 PERFECT/GREAT/GOOD/MISS/WRONG labels that appear over the key and fade, a
@@ -462,7 +703,7 @@ that records every judgement as a coloured tick.
 | Esc | back: song or chord book to the start screen, flash cards to the book; quit from the start screen |
 | Z S X D C V … | play the lower octave (C3 by default) |
 | Q 2 W 3 E R … | play the upper octave (C4 by default) |
-| - / = | shift the computer-keyboard octave |
+| - / = | shift the octave for new presses while held keys keep their pitch |
 
 A connected MIDI keyboard is picked up automatically (the first input port).
 `--list-midi-ports` shows what's available, `--midi-port yamaha` picks the
@@ -498,11 +739,26 @@ the Dock itself.
 ## Development
 
 ```bash
+just clock-test # run the timing tests without compiling Bevy
+just visual     # compare two 1280 × 800 GPU frames with tests/visual
+just bench-song # time grading, perfect-bar checks and frame advances on 10k and 100k notes
 just check   # fmt-check + clippy -D warnings + file-length guard + tests
 just test
 ```
 
-Correctness is verified through tests, not by opening the window.
+On macOS the CI workflow runs `just check` and `just bundle`. The latter
+builds, signs locally and verifies the app without installing it.
+GPU comparisons run separately. Inspect the frames in `target/visual`
+before using `just visual-update` to replace the references intentionally.
+The check flags a change of 0.5% or more in any of three horizontal bands,
+ignoring RGB differences up to 24 levels per channel.
+
+The benchmark measures per-call engine costs near the end of a synthetic
+score. It excludes rendering, device buffers and physical input latency.
+For hands with over 2,048 onset groups, fingering uses the first matching
+four-onset phrase and extends it greedily. Shorter scores favour the
+longest matching passage across the piece.
+
 `app::build` takes a `Backend`:
 
 - `Backend::Headless` builds the full app with no window, GPU or audio device,
@@ -516,7 +772,7 @@ Correctness is verified through tests, not by opening the window.
 
 Test speed notes:
 
-- All integration tests live in one binary (`tests/integration/main.rs`),
+- Bevy integration tests live in one binary (`tests/integration/main.rs`),
   because each Bevy-linked test binary costs a link and a load.
 - Dependencies build without debug info, and `.cargo/config.toml` caps test
   threads at 6. Past that, the parallel Bevy apps contend and the suite gets
@@ -528,6 +784,9 @@ Test speed notes:
 
 Layout:
 
+- `crates/clock` keeps score time, speed, MIDI timestamps and sample deadlines
+  independent of Bevy and audio devices
+- `src/exercise.rs` and `src/ear.rs` generate studies and ear questions
 - `src/music.rs`: pitches, pitch classes, clefs, staff positions
 - `src/song.rs`: song model and the small text notation used by `src/builtin.rs`
 - `src/builtin.rs`: the song book (difficulty, bar checks); `src/builtin/scores.rs`: the scores
@@ -539,9 +798,9 @@ Layout:
 - `src/achievements.rs`: achievement rules and persistence
 - `src/challenge.rs`: challenges: picking one for your level, judging a run,
   the history of the last 10
-- `src/app/inspect.rs`: stepping through a paused song a beat at a time
+- `src/app/inspect.rs` and `src/app/timeline.rs` handle paused navigation, historical bar colours and named loops
 - `src/app/challenge.rs`: the challenge button, attempt and success card
-- `src/streak.rs`: per-day practice log and day streaks
+- `src/lesson.rs` and `src/streak.rs`: daily review scheduling, per-day practice log and day streaks
 - `src/dynamics.rs`: velocity, dynamic levels and markings
 - `src/chords.rs`: chord naming and the song's chord progression
 - `src/key.rs`: key-signature inference and pitch spelling
@@ -550,7 +809,7 @@ Layout:
 - `src/synth.rs`: modelled piano voice (pure sample generation); `strings.rs` holds the string physics, `tables.rs` the per-key data borrowed from Faust-STK (STK 4.3 licence, MIT style) and DDSP-Piano (Apache-2.0), `soundboard.rs` the body and `room.rs` the reverb
 - `src/render.rs`: offline song mixdown to WAV
 - `src/practice.rs`: loop regions for drilling sections
-- `src/pacing.rs`: frame pacing: the window's clock moves on by whole display
+- `crates/clock/src/pacing.rs`: frame pacing: the window's clock moves on by whole display
   refreshes (the rate read from the window's screen, learnt from the frames
   only if it won't say), not by the frames' jittery wake-up times, so the
   falling notes glide; `src/app/frame_pacing.rs` applies it, and logs every
@@ -562,6 +821,9 @@ Layout:
   and as chord-book pages, and the three-key pause cluster
 - `src/drill.rs`: the chord book's flash cards (deck, clock, marking,
   favouring misses), shown by `src/app/drill.rs`
+- `src/app/audio_clock.rs` schedules accompaniment on a sample clock,
+  `src/app/voices.rs` handles key and pedal releases, and
+  `src/synth/sympathetic.rs` models vibrations in undamped strings
 - `src/app/*`: Bevy plugins for transport, input, audio, piano, falling bars,
   notation, HUD, effects, results, autopilot, generated textures and
   offscreen snapshots
@@ -580,11 +842,16 @@ Layout:
 
 ## Status
 
+Local validation covers the workspace tests, long-song benchmark, GPU
+references and macOS bundle verification. Physical MIDI-to-audio delay
+and live echo input remain unmeasured. The CI workflow has been checked
+locally and still needs its first hosted run.
+
 Working: grand-staff notation (clefs, inferred key signatures with sharps or
 flats, accidentals only where needed, ledger lines, stems, flags, beams grouped
 by the meter, rests, chord symbols, dynamic markings,
 bar lines, noteheads coloured by result), rounded falling bars with note names, a
 lit keyboard, three play modes, timing grades, combos, results and personal
-bests, a chord book with timed flash cards, fingering hints, one-hand practice, section looping, a count-in, hit effects, an autopilot, MIDI file and MIDI device input, and a
+bests, daily review lessons, generated studies, a chord book with timed flash cards, fingering hints, one-hand practice, section looping, a count-in, hit effects, an autopilot, MIDI file and MIDI device input, and a
 modelled piano synth with a small room.
 

@@ -1,30 +1,12 @@
 //! Song model and a tiny text notation used for the built-in songs.
 
-use std::ops::{Add, Sub};
+pub use keybard_clock::Seconds;
 
 use crate::dynamics::{Dynamic, Velocity};
 use crate::error::Error;
 use crate::fingering::{self, Finger};
 use crate::key::KeySignature;
 use crate::music::{Letter, MidiNote};
-
-/// A point in (or span of) song time, in seconds.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
-pub struct Seconds(pub f32);
-
-impl Add for Seconds {
-    type Output = Self;
-    fn add(self, rhs: Self) -> Self {
-        Self(self.0 + rhs.0)
-    }
-}
-
-impl Sub for Seconds {
-    type Output = Self;
-    fn sub(self, rhs: Self) -> Self {
-        Self(self.0 - rhs.0)
-    }
-}
 
 /// Musical time in beats (quarter notes for the built-in songs).
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
@@ -144,10 +126,56 @@ pub struct CountIn {
     pub at: Seconds,
 }
 
+/// Identity of the playable score, independent of its title or file location.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SongId([u8; 32]);
+
+impl SongId {
+    fn of(notes: &[Note], tempo: Tempo, grid: Option<&Grid>) -> Self {
+        let mut hash = blake3::Hasher::new_derive_key("keybard score identity v1");
+        hash.update(&tempo.seconds_per_beat.0.to_le_bytes());
+        hash.update(&[tempo.beats_per_bar]);
+        hash.update(&(notes.len() as u64).to_le_bytes());
+        for note in notes {
+            hash.update(&[
+                note.pitch.value(),
+                note.velocity.value(),
+                u8::from(note.hand == Hand::Right),
+            ]);
+            hash.update(&note.start.0.to_le_bytes());
+            hash.update(&note.duration.0.to_le_bytes());
+        }
+        if let Some(grid) = grid {
+            for beat in &grid.beats {
+                hash.update(&beat.at.0.to_le_bytes());
+                hash.update(&[u8::from(beat.downbeat)]);
+            }
+        }
+        Self(*hash.finalize().as_bytes())
+    }
+}
+
+impl std::fmt::Display for SongId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        blake3::Hash::from(self.0).fmt(f)
+    }
+}
+
+impl std::str::FromStr for SongId {
+    type Err = blake3::HexError;
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        Ok(Self(*blake3::Hash::from_hex(text)?.as_bytes()))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Song {
+    id: SongId,
+    duration: Seconds,
     pub title: String,
+    /// Initial pulse, used for the count-in.
     pub tempo: Tempo,
+    grid: Option<Grid>,
     /// Sorted by start time, then pitch.
     notes: Vec<Note>,
     /// Recommended finger for each note, parallel to `notes`.
@@ -158,26 +186,44 @@ pub struct Song {
 }
 
 impl Song {
-    pub fn new(
+    pub fn new(title: impl Into<String>, tempo: Tempo, notes: Vec<Note>) -> Result<Self, Error> {
+        Self::from_score(title, tempo, notes, None)
+    }
+
+    pub(crate) fn from_score(
         title: impl Into<String>,
         tempo: Tempo,
         mut notes: Vec<Note>,
+        grid: Option<Grid>,
     ) -> Result<Self, Error> {
         if notes.is_empty() {
             return Err(Error::EmptySong);
         }
         notes.sort_by(|a, b| a.start.0.total_cmp(&b.start.0).then(a.pitch.cmp(&b.pitch)));
-        let fingers = fingering::assign(&notes, tempo.bar_length());
+        let fingers = fingering::assign(&notes, |time| match &grid {
+            Some(g) => time - g.bars[g.bar_index(time)],
+            None => Seconds(time.0.rem_euclid(tempo.bar_length().0.max(1e-3))),
+        });
         let shifts = fingering::position_shifts(&notes, &fingers);
         let key = KeySignature::infer(notes.iter().map(|n| (n.pitch, n.duration.0)));
         Ok(Self {
+            duration: notes
+                .iter()
+                .map(Note::end)
+                .fold(Seconds(0.), |a, b| if b > a { b } else { a }),
+            id: SongId::of(&notes, tempo, grid.as_ref()),
             title: title.into(),
             tempo,
+            grid,
             notes,
             fingers,
             shifts,
             key,
         })
+    }
+
+    pub fn id(&self) -> SongId {
+        self.id
     }
 
     pub fn notes(&self) -> &[Note] {
@@ -188,7 +234,12 @@ impl Song {
         &self.notes[id.0]
     }
 
-    /// The key signature the song is written in (inferred).
+    /// Use a known key when the score provides one.
+    pub(crate) fn with_key(mut self, key: KeySignature) -> Self {
+        self.key = key;
+        self
+    }
+
     pub fn key(&self) -> KeySignature {
         self.key
     }
@@ -207,11 +258,9 @@ impl Song {
         self.notes.iter().enumerate().map(|(i, n)| (NoteId(i), n))
     }
 
+    /// Last key release, cached because note lengths can overlap.
     pub fn duration(&self) -> Seconds {
-        self.notes
-            .iter()
-            .map(Note::end)
-            .fold(Seconds(0.0), |a, b| if b > a { b } else { a })
+        self.duration
     }
 
     /// Lowest and highest pitch in the song. Songs are never empty.
@@ -349,4 +398,128 @@ pub fn parse_voice(text: &str, hand: Hand, tempo: Tempo) -> Result<Vec<Note>, Er
         },
     );
     Ok(notes)
+}
+
+/// Imported music keeps the conductor's pulse and measure boundaries.
+/// Built-in scores use the analytic constant-tempo grid.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Grid {
+    pub beats: Vec<Beat>,
+    pub bars: Vec<Seconds>,
+    pub tempos: Vec<TempoPoint>,
+}
+
+/// A linear segment of the MIDI quarter-note clock.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct TempoPoint {
+    pub quarter: f64,
+    pub seconds: f64,
+    pub period: f64,
+}
+
+impl Grid {
+    fn bar_index(&self, time: Seconds) -> usize {
+        self.bars.partition_point(|t| *t <= time).saturating_sub(1)
+    }
+}
+
+impl Song {
+    pub fn beats_between(&self, from: Seconds, to: Seconds) -> impl Iterator<Item = Beat> + '_ {
+        let fixed = self
+            .grid
+            .is_none()
+            .then(|| self.tempo.beats_between(from, to));
+        let imported = self.grid.iter().flat_map(move |grid| {
+            let first = grid.beats.partition_point(|b| b.at <= from);
+            grid.beats[first..]
+                .iter()
+                .take_while(move |b| b.at <= to)
+                .copied()
+        });
+        fixed.into_iter().flatten().chain(imported)
+    }
+
+    /// Zero-based measure containing this point.
+    pub fn bar_index(&self, time: Seconds) -> usize {
+        match &self.grid {
+            Some(g) => g.bar_index(time),
+            None => {
+                // Division can round either side of a boundary. Compare with
+                // the exact f32 times returned by bar_start, without a tolerance
+                // that would pull an early onset into the following bar.
+                let length = self.tempo.bar_length().0;
+                let index = (time.0 / length) as usize;
+                if time.0 < index as f32 * length {
+                    index.saturating_sub(1)
+                } else if time.0 >= index.saturating_add(1) as f32 * length {
+                    index.saturating_add(1)
+                } else {
+                    index
+                }
+            }
+        }
+    }
+
+    pub fn bar_start(&self, index: usize) -> Seconds {
+        match &self.grid {
+            Some(g) => g.bars[index.min(g.bars.len() - 1)],
+            None => Seconds(index as f32 * self.tempo.bar_length().0),
+        }
+    }
+
+    pub fn bar_count(&self) -> usize {
+        let end = self.duration();
+        let last = self.bar_index(end);
+        (last + usize::from(self.bar_start(last) < end)).max(1)
+    }
+
+    /// Fractional metronome pulse, including the count-in.
+    pub fn pulse_position(&self, time: Seconds) -> f32 {
+        if let Some(g) = &self.grid
+            && time.0 >= 0.
+        {
+            let i = g.beats.partition_point(|b| b.at <= time).saturating_sub(1);
+            let start = g.beats[i].at.0;
+            if let Some(next) = g.beats.get(i + 1) {
+                return i as f32 + (time.0 - start) / (next.at.0 - start);
+            }
+            return i as f32;
+        }
+        self.tempo.to_beats(time).0
+    }
+
+    pub fn pulse_at(&self, index: i32) -> Seconds {
+        if let Some(g) = &self.grid
+            && index >= 0
+        {
+            return g.beats[(index as usize).min(g.beats.len() - 1)].at;
+        }
+        self.tempo.to_seconds(Beats(index as f32))
+    }
+
+    pub fn quarters(&self, time: Seconds) -> Beats {
+        let Some(g) = &self.grid else {
+            return self.tempo.to_beats(time);
+        };
+        let t = f64::from(time.0);
+        let point = &g.tempos[g
+            .tempos
+            .partition_point(|p| p.seconds <= t)
+            .saturating_sub(1)];
+        Beats((point.quarter + (t - point.seconds) / point.period) as f32)
+    }
+
+    pub fn at_quarter(&self, beat: Beats) -> Seconds {
+        let Some(g) = &self.grid else {
+            return self.tempo.to_seconds(beat);
+        };
+        at_quarter(&g.tempos, f64::from(beat.0))
+    }
+}
+
+pub(crate) fn at_quarter(points: &[TempoPoint], quarter: f64) -> Seconds {
+    let point = &points[points
+        .partition_point(|p| p.quarter <= quarter)
+        .saturating_sub(1)];
+    Seconds((point.seconds + (quarter - point.quarter) * point.period) as f32)
 }

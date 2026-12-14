@@ -1,4 +1,6 @@
-//! Choosing which MIDI input port to listen to.
+//! MIDI input port selection and event timing.
+
+pub use keybard_clock::MidiClock;
 
 /// Which port to connect to.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

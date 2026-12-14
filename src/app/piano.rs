@@ -217,7 +217,7 @@ fn pulse_hit_line(
     song: Res<ActiveSong>,
     glow: Res<HeatGlow>,
 ) {
-    let beat = transport.time.0 / song.0.tempo.seconds_per_beat.0;
+    let beat = song.0.pulse_position(transport.time);
     let phase = beat.rem_euclid(1.0);
     // Pulses harder and burns hotter as the streak heats up.
     let strength = (0.25 + 0.25 * glow.0) + (0.25 + 0.3 * glow.0) * (1.0 - phase).powi(3);

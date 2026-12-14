@@ -3,7 +3,11 @@ use keybard::records::{Best, RecordKey, Records, Submission};
 
 fn key(title: &str, mode: PlayMode) -> RecordKey {
     RecordKey {
-        title: title.to_owned(),
+        song: blake3::hash(title.as_bytes())
+            .to_hex()
+            .as_str()
+            .parse()
+            .unwrap(),
         mode,
         hands: Hands::Both,
     }
@@ -97,7 +101,14 @@ fn missing_files_load_empty_and_bad_lines_are_skipped() {
     assert_eq!(missing, Records::default());
 
     let path = dir.path().join("best.tsv");
-    std::fs::write(&path, "garbage\nPlay\tboth hands\t100\t0.5\t3\tGood Song\n").unwrap();
+    std::fs::write(
+        &path,
+        format!(
+            "garbage\nPlay\tboth hands\t100\t0.5\t3\t{}\n",
+            key("Good Song", PlayMode::Play).song
+        ),
+    )
+    .unwrap();
     let loaded = Records::load(&path).unwrap();
     assert_eq!(
         loaded

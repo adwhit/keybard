@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use keybard::pacing::FramePacer;
+use keybard_clock::pacing::FramePacer;
 
 /// Frame times measured in the windowed app at 60 Hz: they average a
 /// refresh but wander either side of it (and once arrive in a 30 + 3 pair),
@@ -153,4 +153,34 @@ fn a_known_rate_can_change_when_the_window_moves_screens() {
     });
     let s = step(&mut pacer, refresh_120 + 1.0);
     assert!((s - refresh_120).abs() < 0.3, "{s}");
+}
+
+#[test]
+fn extra_redraws_cannot_double_song_speed() {
+    let mut pacer = FramePacer::new();
+    pacer.know_refresh(Duration::from_secs_f64(1. / 60.));
+    // A 120 Hz window can report its monitor's nominal 60 Hz rate.
+    let raw = Duration::from_secs_f64(1. / 120.);
+    let total: Duration = (0..1200).map(|_| pacer.step(raw)).sum();
+    assert!(
+        (total.as_secs_f64() - 10.).abs() < 0.017,
+        "advanced {total:?}"
+    );
+}
+
+#[test]
+fn repeated_redraw_bursts_do_not_forgive_time_debt() {
+    let mut pacer = FramePacer::new();
+    pacer.know_refresh(Duration::from_secs_f64(1. / 60.));
+    let mut total = Duration::ZERO;
+    for _ in 0..60 {
+        for _ in 0..6 {
+            total += pacer.step(Duration::from_millis(1));
+        }
+        total += pacer.step(Duration::from_millis(94));
+    }
+    assert!(
+        (total.as_secs_f64() - 6.).abs() < 0.05,
+        "advanced {total:?}"
+    );
 }

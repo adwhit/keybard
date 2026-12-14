@@ -331,3 +331,14 @@ fn no_builtin_steps_to_the_next_key_with_the_same_finger() {
         });
     });
 }
+
+#[test]
+fn indexed_repeats_preserve_written_fingers_in_long_pieces() {
+    let mut line = "C4 D4 E4 F4 G4 F4 E4 D4 ".repeat(300);
+    line.push_str("C4 D4 E4@1 F4 G4 F4 E4 D4");
+    let all = fingers(&line, Hand::Right);
+    assert_eq!(all[2402], 1);
+    for phrase in all[..2400].as_chunks::<8>().0 {
+        assert_eq!(phrase, &all[..8]);
+    }
+}

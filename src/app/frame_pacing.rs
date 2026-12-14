@@ -1,5 +1,5 @@
 //! Moves the app's clock on by whole display refreshes (see
-//! [`crate::pacing`]), so the falling notes glide instead of judder. Only
+//! [`keybard_clock::pacing`]), so the falling notes glide instead of judder. Only
 //! the window needs it: headless and offscreen runs step a fixed time.
 //!
 //! The refresh rate is read from the screen the window is on, checked again
@@ -18,7 +18,7 @@ use bevy::window::PrimaryWindow;
 use bevy::winit::WINIT_WINDOWS;
 use tracing::{debug, info};
 
-use crate::pacing::FramePacer;
+use keybard_clock::pacing::FramePacer;
 
 pub fn plugin(app: &mut App) {
     app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))

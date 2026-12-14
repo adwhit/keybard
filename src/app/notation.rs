@@ -252,7 +252,9 @@ fn head_position(song: &Song, note: &Note) -> (Clef, StaffPosition) {
 }
 
 fn shape_of(song: &Song, note: &Note) -> NoteShape {
-    NoteShape::from_beats(song.tempo.to_beats(note.duration))
+    NoteShape::from_beats(Beats(
+        song.quarters(note.end()).0 - song.quarters(note.start).0,
+    ))
 }
 
 /// Meshes for noteheads, shared by every song.
@@ -465,11 +467,10 @@ fn draw_staves(
     // Bar lines scrolling with the music.
     let now = transport.time;
     let (from, to) = visible_window(now);
-    let bar = song.0.tempo.bar_length();
-    let first = (from.0 / bar.0).ceil().max(1.0) as u32;
-    (first..)
-        .map(|i| Seconds(i as f32 * bar.0))
-        .take_while(|t| *t <= to)
+    song.0
+        .beats_between(Seconds(from.0.next_down()), to)
+        .filter(|beat| beat.downbeat && beat.index > 0)
+        .map(|beat| beat.at)
         // Bar lines sit just before the downbeat they introduce.
         .map(|t| staff::x(t - now) - 2.0 * HEAD_HALF_SIZE.x)
         .filter(|x| staff::is_visible(*x))

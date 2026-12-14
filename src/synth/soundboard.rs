@@ -20,7 +20,7 @@ const MIX: f32 = 1.5;
 
 /// One two-pole resonance, normalised to about unity gain at its peak.
 #[derive(Debug, Clone, Copy)]
-struct Resonance {
+pub(super) struct Resonance {
     gain: f32,
     a1: f32,
     a2: f32,
@@ -29,7 +29,7 @@ struct Resonance {
 }
 
 impl Resonance {
-    fn new(hz: f32, ring: f32, level: f32) -> Self {
+    pub(super) fn new(hz: f32, ring: f32, level: f32) -> Self {
         let decay = 3.0 * std::f32::consts::LN_10 / ring;
         let radius = (-decay / SAMPLE_RATE as f32).exp();
         let angle = TAU * hz / SAMPLE_RATE as f32;
@@ -42,7 +42,12 @@ impl Resonance {
         }
     }
 
-    fn process(&mut self, input: f32) -> f32 {
+    pub(super) fn reset(&mut self) {
+        self.y1 = 0.;
+        self.y2 = 0.;
+    }
+
+    pub(super) fn process(&mut self, input: f32) -> f32 {
         let y = self.gain * input + self.a1 * self.y1 + self.a2 * self.y2;
         self.y2 = self.y1;
         self.y1 = y;

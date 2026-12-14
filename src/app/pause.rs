@@ -8,13 +8,13 @@
 //! each key goes down the judge is copied, and pausing puts back the copy
 //! from just before the cluster's first key.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use bevy::prelude::*;
 use tracing::info;
 
 use super::controls::Control;
-use super::input::{KeyEdge, NoteInput};
+use super::input::{HeldKeys, KeyEdge, NoteInput};
 use super::inspect::Inspect;
 use super::menu::Screen;
 use super::section::SectionLoop;
@@ -42,7 +42,7 @@ pub fn plugin(app: &mut App) {
 /// went down.
 #[derive(Resource, Debug, Default)]
 struct PauseHand {
-    held: HashSet<MidiNote>,
+    held: HeldKeys,
     /// Per held key: when it went down (in key presses) and the judge just
     /// before it was judged.
     before: HashMap<MidiNote, (u64, Performance)>,
@@ -67,7 +67,7 @@ fn pause_by_cluster(
     inputs.read().for_each(|input| match input.edge {
         KeyEdge::Down => {
             struck = true;
-            hand.held.insert(input.note);
+            hand.held.update(input);
             hand.presses += 1;
             if playing {
                 let entry = (hand.presses, judge.0.clone());
@@ -75,11 +75,13 @@ fn pause_by_cluster(
             }
         }
         KeyEdge::Up => {
-            hand.held.remove(&input.note);
-            hand.before.remove(&input.note);
+            hand.held.update(input);
+            if !hand.held.0.contains(&input.note) {
+                hand.before.remove(&input.note);
+            }
         }
     });
-    let held: Vec<MidiNote> = hand.held.iter().copied().collect();
+    let held: Vec<MidiNote> = hand.held.0.iter().copied().collect();
     let Some(cluster) = pause_cluster(&held) else {
         hand.fired = false;
         return;

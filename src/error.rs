@@ -17,6 +17,12 @@ pub enum Error {
     Midi(#[from] midly::Error),
     #[error("SMPTE-timecode MIDI files are not supported")]
     UnsupportedTiming,
+    #[error("invalid or excessive MIDI timing data")]
+    InvalidTiming,
+    #[error("invalid track mapping. Use unique one-based tracks like 2:right,3:left")]
+    InvalidTrackMap,
+    #[error("track {0} has no playable notes. Check --list-tracks and --include-drums")]
+    MissingTrack(usize),
     #[error("{song}: bar {bar} of the {hand:?} hand has {beats} beats, not {wanted}")]
     BarLength {
         song: String,

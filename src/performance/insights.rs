@@ -30,8 +30,56 @@ pub struct Expression {
 /// Average levels (pp..ff steps) beyond this count as a lean.
 pub const LOUDNESS_LEAN: f32 = 0.5;
 
+/// Offsets are real seconds. Chords contribute once per written onset with
+/// at least two hits, regardless of the number of fingers involved.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct TimingSpread {
+    pub early: usize,
+    pub centred: usize,
+    pub late: usize,
+    pub mean_absolute: Seconds,
+    pub chord_span: Option<Seconds>,
+}
+
+impl TimingSpread {
+    pub(super) fn measure(hits: &[(Seconds, f32)]) -> Option<Self> {
+        if hits.is_empty() {
+            return None;
+        }
+        let mut spread = Self::default();
+        let mut spans = 0;
+        let mut total = 0.;
+        for group in hits.chunk_by(|a, b| a.0 == b.0) {
+            let mut low = f32::INFINITY;
+            let mut high = f32::NEG_INFINITY;
+            for &(_, offset) in group {
+                if offset < -LEAN.0 {
+                    spread.early += 1;
+                } else if offset > LEAN.0 {
+                    spread.late += 1;
+                } else {
+                    spread.centred += 1;
+                }
+                spread.mean_absolute.0 += offset.abs();
+                low = low.min(offset);
+                high = high.max(offset);
+            }
+            if group.len() > 1 {
+                total += high - low;
+                spans += 1;
+            }
+        }
+        spread.mean_absolute.0 /= hits.len() as f32;
+        spread.chord_span = (spans > 0).then(|| Seconds(total / spans as f32));
+        Some(spread)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Insights {
+    pub spread: Option<TimingSpread>,
+    /// Total measured key-down time divided by the written duration of those notes.
+    pub held_fraction: Option<f32>,
     pub right_accuracy: Option<f32>,
     pub left_accuracy: Option<f32>,
     /// Average offset of hits (negative = early).
@@ -58,8 +106,27 @@ impl Insights {
         let timing = self.mean_offset.map(|m| match self.tendency() {
             Tendency::Early => format!("You rush: hits average {} ms early", ms(m)),
             Tendency::Late => format!("You drag: hits average {} ms late", ms(m)),
+            Tendency::OnTime if self.spread.is_some_and(|s| s.mean_absolute > LEAN) => {
+                "Mixed early and late hits".to_owned()
+            }
             Tendency::OnTime => format!("Steady timing: {} ms average", ms(m)),
         });
+        let distribution = self.spread.map(|s| {
+            let mut line = format!(
+                "{} early · {} within 20 ms · {} late · {} ms avg error",
+                s.early,
+                s.centred,
+                s.late,
+                ms(s.mean_absolute)
+            );
+            if let Some(span) = s.chord_span {
+                line.push_str(&format!(" · {} ms chord spread", ms(span)));
+            }
+            line
+        });
+        let lengths = self
+            .held_fraction
+            .map(|ratio| format!("Key holds averaged {} of written length", percent(ratio)));
         let missed = (!self.most_missed.is_empty()).then(|| {
             let list = self
                 .most_missed
@@ -80,6 +147,8 @@ impl Insights {
         [
             (!hands.is_empty()).then_some(hands),
             timing,
+            distribution,
+            lengths,
             missed,
             dynamics,
         ]

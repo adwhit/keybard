@@ -1,5 +1,6 @@
 //! End-of-song results card and personal-best bookkeeping.
 
+pub mod pitches;
 use std::path::PathBuf;
 
 use bevy::prelude::*;
@@ -54,6 +55,7 @@ pub struct LastResult {
     /// 1-based first bar of the weakest stretch worth drilling.
     pub weakest: Option<u32>,
     pub insights: Insights,
+    pub pitches: Vec<crate::performance::PitchRow>,
     pub new_achievements: Vec<Achievement>,
     pub challenge: ChallengeOutcome,
 }
@@ -96,6 +98,7 @@ pub enum ResultsSettings {
     #[default]
     Hidden,
     Shown,
+    Pitches,
 }
 
 impl ResultsSettings {
@@ -107,7 +110,7 @@ impl ResultsSettings {
     /// press them, hidden.
     fn display(self) -> (Display, Visibility) {
         match self {
-            Self::Hidden => (Display::None, Visibility::Hidden),
+            Self::Hidden | Self::Pitches => (Display::None, Visibility::Hidden),
             Self::Shown => (Display::Flex, Visibility::Inherited),
         }
     }
@@ -116,7 +119,7 @@ impl ResultsSettings {
     fn details(self) -> (Display, Visibility) {
         match self {
             Self::Hidden => Self::Shown.display(),
-            Self::Shown => Self::Hidden.display(),
+            Self::Shown | Self::Pitches => Self::Hidden.display(),
         }
     }
 }
@@ -166,6 +169,7 @@ pub fn plugin(bests: RecordStore, achievements: RecordStore) -> impl Fn(&mut App
         app.insert_resource(Unlocked::open(achievements.clone()))
             .insert_resource(Bests::open(bests.clone()))
             .init_resource::<ResultsSettings>()
+            .add_plugins(pitches::plugin)
             .add_systems(Startup, spawn_gallery)
             .add_systems(
                 Update,
@@ -176,7 +180,9 @@ pub fn plugin(bests: RecordStore, achievements: RecordStore) -> impl Fn(&mut App
                 (
                     record_finish,
                     show_card,
+                    compare,
                     lay_out_settings,
+                    pitches::layout,
                     show_end_card,
                     refresh_gallery,
                 )
@@ -198,17 +204,23 @@ fn record_finish(
     view: Res<View>,
     attempt: Res<Attempt>,
     mut challenges: ResMut<Challenges>,
+    history: super::history::Recorder,
     mut was_finished: Local<bool>,
 ) {
     let finished = transport.state == PlayState::Finished;
     if finished && !*was_finished && transport.mode().is_scored() {
         let score = judge.0.score().clone();
         let key = RecordKey {
-            title: song.0.title.clone(),
+            song: song.0.id(),
             mode: transport.mode(),
             hands: judge.0.hands(),
         };
-        let submission = bests.records.submit(key, &score);
+        let eligible = judge.0.complete_run(&song.0);
+        let submission = if eligible {
+            bests.records.submit(key, &score)
+        } else {
+            Submission::Practice
+        };
         info!(?submission, points = score.points, "song result");
         if let (Submission::NewBest { .. }, RecordStore::File(path)) = (submission, &bests.store)
             && let Err(err) = bests.records.save(path)
@@ -225,7 +237,11 @@ fn record_finish(
             songs_with_bests: bests.records.song_count(),
             sight_reading: *view == View::SightReading,
         };
-        let new_achievements = unlocked.achievements.unlock(&run);
+        let new_achievements = if eligible {
+            unlocked.achievements.unlock(&run)
+        } else {
+            Vec::new()
+        };
         if !new_achievements.is_empty() {
             info!(?new_achievements, "achievements unlocked");
             if let RecordStore::File(path) = &unlocked.store
@@ -234,18 +250,29 @@ fn record_finish(
                 warn!(%err, "could not save achievements");
             }
         }
-        let challenge = settle(
-            &attempt,
-            &mut challenges,
-            &mut practice,
-            (
-                &run.score,
-                transport.mode(),
-                transport.speed,
-                judge.0.hands(),
-                *view,
-            ),
-        );
+        let challenge = if eligible {
+            settle(
+                &attempt,
+                &mut challenges,
+                &mut practice,
+                (
+                    &run.score,
+                    transport.mode(),
+                    transport.speed,
+                    judge.0.hands(),
+                    *view,
+                ),
+            )
+        } else if attempt.challenge().is_some() {
+            ChallengeOutcome::OffTerms
+        } else {
+            ChallengeOutcome::None
+        };
+        if let Some(reply) =
+            history.finish(&song, &judge, &transport, score.wrong, &new_achievements)
+        {
+            commands.insert_resource(reply);
+        }
         let bars = judge.0.bar_accuracy(&song.0);
         let weakest = weakest_section(&bars, usize::from(LOOP_BARS)).map(|i| i as u32 + 1);
         commands.insert_resource(LastResult {
@@ -254,12 +281,14 @@ fn record_finish(
             bars,
             weakest,
             insights: judge.0.insights(&song.0),
+            pitches: judge.0.pitches(&song.0),
             new_achievements,
             challenge,
         });
     }
     if !finished {
         commands.remove_resource::<LastResult>();
+        commands.remove_resource::<super::history::Comparison>();
     }
     *was_finished = finished;
 }
@@ -304,16 +333,18 @@ fn toggle_gallery(
 }
 
 fn toggle_settings(mut controls: MessageReader<Control>, mut settings: ResMut<ResultsSettings>) {
-    controls
-        .read()
-        .filter(|c| **c == Control::ToggleSettings)
-        .for_each(|_| {
-            *settings = match *settings {
-                ResultsSettings::Hidden => ResultsSettings::Shown,
-                ResultsSettings::Shown => ResultsSettings::Hidden,
-            };
-            info!(settings = ?*settings, "toggled results settings");
-        });
+    for control in controls.read() {
+        let wanted = match control {
+            Control::ToggleSettings => ResultsSettings::Shown,
+            Control::TogglePitches => ResultsSettings::Pitches,
+            _ => continue,
+        };
+        *settings = if *settings == wanted {
+            ResultsSettings::Hidden
+        } else {
+            wanted
+        };
+    }
 }
 
 /// The settings column, not the detail lines.
@@ -538,6 +569,7 @@ fn spawn_results(
         .accuracy()
         .map_or_else(|| "-".to_owned(), |a| format!("{:.1}% accuracy", a * 100.0));
     let banner = match (result.submission, score.is_full_combo()) {
+        (Submission::Practice, _) => "PRACTICE · score not saved".to_owned(),
         _ if score.hits() == 0 => "Keep practising!".to_owned(),
         (Submission::NewBest { previous: Some(p) }, _) => {
             format!("NEW BEST!  +{}", score.points.saturating_sub(p.points))
@@ -546,7 +578,7 @@ fn spawn_results(
         (Submission::NotBest { best }, _) => format!("best {}", best.points),
         (Submission::Unscored, _) => String::new(),
     };
-    let full_combo = if score.is_full_combo() {
+    let full_combo = if result.submission != Submission::Practice && score.is_full_combo() {
         "FULL COMBO"
     } else {
         ""
@@ -560,7 +592,8 @@ fn spawn_results(
         ])
         .collect::<Vec<_>>()
         .join("   ");
-    card.spawn(text(grade_label, 96.0, grade_color));
+    card.spawn(text(grade_label, 64.0, grade_color));
+    pitches::spawn(card);
     detail(
         card,
         text(full_combo, 18.0, palette::timing(Timing::Perfect)),
@@ -592,6 +625,7 @@ fn spawn_results(
         palette::HUD_TEXT,
     ));
     detail(card, text(tiers, 13.0, palette::HUD_DIM));
+    detail(card, (ChangeLine, text("", 13.0, palette::ACCENT)));
     card.spawn((
         ResultDetail,
         Node {
@@ -602,24 +636,39 @@ fn spawn_results(
         },
     ))
     .with_children(|strip| {
-        result.bars.iter().enumerate().for_each(|(i, accuracy)| {
-            strip.spawn((
-                BarCell(i),
-                Node {
-                    width: Val::Px(10.0),
-                    height: Val::Px(14.0),
-                    ..default()
-                },
-                BackgroundColor(palette::bar_accuracy(*accuracy)),
-            ));
-        });
+        // Keep the overview bounded. Each group links to its weakest bar.
+        let group = result.bars.len().div_ceil(36).max(1);
+        result
+            .bars
+            .chunks(group)
+            .enumerate()
+            .for_each(|(chunk, values)| {
+                let (offset, accuracy) = values
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .filter_map(|(i, a)| Some((i, a?)))
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map_or((0, None), |(i, a)| (i, Some(a)));
+                let i = chunk * group + offset;
+                strip.spawn((
+                    BarCell(i),
+                    Node {
+                        width: Val::Px(10.0),
+                        height: Val::Px(14.0),
+                        ..default()
+                    },
+                    BackgroundColor(palette::bar_accuracy(accuracy)),
+                ));
+            });
     });
     let advice = match result.weakest {
         Some(first) => format!(
             "Weakest: bars {first}-{}  ·  F3 to drill them",
-            first + u32::from(LOOP_BARS) - 1
+            (first + u32::from(LOOP_BARS) - 1).min(result.bars.len() as u32)
         ),
-        None => "Every bar perfect!".to_owned(),
+        None if result.bars.iter().all(Option::is_none) => "No bars judged".to_owned(),
+        None => "All judged bars perfect!".to_owned(),
     };
     detail(card, text(advice, 14.0, palette::HUD_TEXT));
     result.insights.summary().into_iter().for_each(|line| {
@@ -677,11 +726,45 @@ fn spawn_results(
         // No "Next song": it was too easy to hit by mistake. PgDn and the
         // pause panel still move on.
         row.spawn(button(Control::OpenMenu, "Start screen", 16.0));
-        row.spawn(button(Control::ToggleSettings, "Settings", 16.0));
+        row.spawn(button(Control::TogglePitches, "Pitches", 15.0));
+        row.spawn(button(Control::ToggleSettings, "Settings", 15.0));
     });
     card.spawn(text(
         "Play a button's chord to press it | Space plays again | Esc start screen",
         12.0,
         palette::HUD_DIM,
     ));
+}
+
+#[derive(Component)]
+struct ChangeLine;
+
+fn compare(
+    mut commands: Commands,
+    reply: Option<Res<super::history::Comparison>>,
+    mut line: Query<&mut Text, With<ChangeLine>>,
+) {
+    let Some(reply) = reply else { return };
+    let row = match reply.0.try_recv() {
+        Ok(row) => Some(row),
+        Err(crossbeam_channel::TryRecvError::Empty) => return,
+        Err(crossbeam_channel::TryRecvError::Disconnected) => None,
+    };
+    commands.remove_resource::<super::history::Comparison>();
+    if let Some(row) = row
+        && let (Some(accuracy), Some(missed)) = (row.previous_accuracy, row.previous_missed)
+        && let Ok(mut text) = line.single_mut()
+    {
+        let timing = row
+            .error_ms
+            .zip(row.previous_error_ms)
+            .map_or_else(String::new, |(now, previous)| {
+                format!(" · {:+.1} ms mean absolute error", now - previous)
+            });
+        text.0 = format!(
+            "Previous take  ·  {:+.1} pp accuracy  ·  {:+} misses{timing}",
+            100. * (row.accuracy - accuracy),
+            row.missed - missed
+        );
+    }
 }

@@ -16,7 +16,7 @@ use super::menu::Screen;
 use super::transport::{PlayState, Transport};
 use super::widgets::button;
 use super::{ActiveSong, Judge, Phase, fonts, palette};
-use crate::song::{Beats, Seconds, Tempo};
+use crate::song::{Seconds, Song};
 
 /// Whether the paused song is being inspected.
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +41,8 @@ pub struct InspectBar;
 struct Whereabouts;
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Inspect>()
+    app.add_plugins(super::timeline::plugin)
+        .init_resource::<Inspect>()
         .add_systems(Startup, spawn_bar)
         .add_systems(
             Update,
@@ -56,17 +57,17 @@ pub fn plugin(app: &mut App) {
 const ON_BEAT: f32 = 1e-3;
 
 /// The beat after `time` (`later`) or before it, within `start..=end`.
-pub fn step(time: Seconds, tempo: Tempo, later: bool, (start, end): (Seconds, Seconds)) -> Seconds {
-    let beats = tempo.to_beats(time).0;
+pub fn step(time: Seconds, song: &Song, later: bool, (start, end): (Seconds, Seconds)) -> Seconds {
+    let beats = song.pulse_position(time);
     let target = if later {
         (beats + ON_BEAT).floor() + 1.0
     } else {
         (beats - ON_BEAT).ceil() - 1.0
     };
-    Seconds(tempo.to_seconds(Beats(target)).0.clamp(start.0, end.0))
+    Seconds(song.pulse_at(target as i32).0.clamp(start.0, end.0))
 }
 
-fn steer(
+pub(super) fn steer(
     mut controls: MessageReader<Control>,
     mut inspect: ResMut<Inspect>,
     mut transport: ResMut<Transport>,
@@ -91,7 +92,7 @@ fn steer(
                 let song = &song.0;
                 transport.time = step(
                     transport.time,
-                    song.tempo,
+                    song,
                     later,
                     (transport.start, song.duration()),
                 );
@@ -148,14 +149,13 @@ fn spawn_bar(mut commands: Commands) {
 }
 
 /// "INSPECTING  ·  bar 3, beat 2", or the count-in before the music.
-fn whereabouts(time: Seconds, tempo: Tempo) -> String {
-    let beat = (tempo.to_beats(time).0 + ON_BEAT).floor();
+fn whereabouts(time: Seconds, song: &Song) -> String {
+    let beat = (song.pulse_position(time) + ON_BEAT).floor();
     if beat < 0.0 {
         return "INSPECTING  ·  count-in".to_owned();
     }
-    let per_bar = f32::from(tempo.beats_per_bar.max(1));
-    let bar = (beat / per_bar).floor() as u32 + 1;
-    let in_bar = (beat % per_bar) as u32 + 1;
+    let bar = song.bar_index(song.pulse_at(beat as i32)) + 1;
+    let in_bar = beat as u32 - song.pulse_position(song.bar_start(bar - 1)).round() as u32 + 1;
     format!("INSPECTING  ·  bar {bar}, beat {in_bar}")
 }
 
@@ -172,7 +172,7 @@ fn show(
         Visibility::Hidden
     });
     if inspect.is_on() {
-        let wanted = whereabouts(transport.time, song.0.tempo);
+        let wanted = whereabouts(transport.time, &song.0);
         if text.0 != wanted {
             text.0 = wanted;
         }

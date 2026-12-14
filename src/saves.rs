@@ -5,9 +5,13 @@
 //! settings; `current.txt` remembers who played last. A memory-only
 //! [`Saves`] (tests, headless and snapshot runs) keeps nothing on disk.
 
+mod collection;
+pub use collection::{Collection, Preferences};
 use std::collections::BTreeSet;
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use tempfile::NamedTempFile;
 
 use bevy::prelude::Resource;
 use tracing::{info, warn};
@@ -56,6 +60,8 @@ pub enum SaveFile {
     Practice,
     Settings,
     Challenges,
+    Collection,
+    History,
 }
 
 impl SaveFile {
@@ -65,6 +71,8 @@ impl SaveFile {
             Self::Achievements => "achievements.txt",
             Self::Practice => "practice.tsv",
             Self::Settings => "settings.txt",
+            Self::History => "practice.sqlite3",
+            Self::Collection => "collection.tsv",
             Self::Challenges => "challenges.tsv",
         }
     }
@@ -133,8 +141,8 @@ pub struct Settings {
     pub fingering: Fingering,
     pub note_names: NoteNames,
     pub midi_muted: bool,
-    /// Title of the song last chosen.
-    pub song: Option<String>,
+    /// Identity of the song last chosen.
+    pub song: Option<crate::song::SongId>,
     /// Chord-book challenges done: (page, inversion).
     pub chord_book: BTreeSet<(usize, Inversion)>,
 }
@@ -165,7 +173,10 @@ impl Settings {
             format!("fingering={}", self.fingering.is_shown()),
             format!("note_names={}", self.note_names.is_shown()),
             format!("midi_muted={}", self.midi_muted),
-            format!("song={}", self.song.as_deref().unwrap_or("")),
+            format!(
+                "song={}",
+                self.song.map(|id| id.to_string()).unwrap_or_default()
+            ),
             format!("chord_book={chord_book}"),
         ]
         .into_iter()
@@ -192,7 +203,9 @@ impl Settings {
                         }
                     }
                     "speed" => {
-                        if let Ok(speed) = value.parse::<f32>() {
+                        if let Ok(speed) = value.parse::<f32>()
+                            && speed.is_finite()
+                        {
                             s.speed = Speed::new(speed);
                         }
                     }
@@ -205,7 +218,7 @@ impl Settings {
                     "sight_reading" => s.sight_reading = flag.unwrap_or(s.sight_reading),
                     "metronome" => s.metronome = flag.unwrap_or(s.metronome),
                     "midi_muted" => s.midi_muted = flag.unwrap_or(s.midi_muted),
-                    "song" => s.song = (!value.is_empty()).then(|| value.to_owned()),
+                    "song" => s.song = value.parse().ok(),
                     "chord_book" => {
                         s.chord_book = value
                             .split(',')
@@ -250,6 +263,10 @@ impl Saves {
         directories::ProjectDirs::from("", "", "keybard").map(|dirs| dirs.data_dir().to_owned())
     }
 
+    pub(crate) fn library_path(&self) -> Option<PathBuf> {
+        self.root.as_ref().map(|root| root.join("library.tsv"))
+    }
+
     fn profiles(root: &Path) -> PathBuf {
         root.join("profiles")
     }
@@ -258,6 +275,15 @@ impl Saves {
         self.root
             .as_deref()
             .map(|root| Self::profiles(root).join(player.as_str()))
+    }
+
+    pub(crate) fn sections_path(
+        &self,
+        player: &PlayerName,
+        song: crate::song::SongId,
+    ) -> Option<PathBuf> {
+        self.player_dir(player)
+            .map(|dir| dir.join("sections").join(format!("{song}.tsv")))
     }
 
     /// Where one of a player's files lives (none in memory).
@@ -318,7 +344,7 @@ impl Saves {
     /// Remember `player` as the one playing.
     pub fn choose(&self, player: &PlayerName) {
         if let Some(root) = &self.root
-            && let Err(err) = fs::write(root.join("current.txt"), player.as_str())
+            && let Err(err) = write_atomic(&root.join("current.txt"), player.as_str())
         {
             warn!(%err, "could not remember the current player");
         }
@@ -335,12 +361,24 @@ impl Saves {
         let Some(path) = self.file(player, SaveFile::Settings) else {
             return;
         };
-        let written = path
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| fs::write(&path, settings.to_text()));
+        let written = write_atomic(&path, &settings.to_text());
         if let Err(err) = written {
             warn!(%err, path = %path.display(), "could not save settings");
         }
     }
+}
+
+/// Stage beside the destination so the final rename stays on the same filesystem.
+/// Dropping a failed write removes its temporary file.
+pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::create_dir_all(dir)?;
+    let mut pending = NamedTempFile::new_in(dir)?;
+    pending.write_all(text.as_bytes())?;
+    pending.as_file().sync_all()?;
+    pending.persist(path).map_err(|err| err.error)?;
+    Ok(())
 }

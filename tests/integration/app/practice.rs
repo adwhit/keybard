@@ -525,3 +525,305 @@ fn restarting_a_drill_restarts_the_drill() {
         "a whole pass, counted afresh"
     );
 }
+
+#[test]
+fn loop_history_is_captured_before_rewind() {
+    let dir = tempfile::tempdir().unwrap();
+    let saves = Saves::at(dir.path());
+    let path = saves.file(&saves.current(), SaveFile::History).unwrap();
+    let mut h = Harness::with(song(), PlayMode::Play, Player::Human, saves);
+    h.run_until(0.01);
+    h.tap(KeyCode::F3);
+    for _ in 0..1200 {
+        if drill_passes(&h) == 2 {
+            break;
+        }
+        h.frames(1);
+    }
+    assert_eq!(drill_passes(&h), 2);
+    drop(h);
+    let mut db = keybard::history::History::open(&path).unwrap();
+    let rows = db.recent(10).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|r| r.kind == "loop" && r.missed == 4));
+}
+
+fn short_final_note() -> Harness {
+    let tempo = Tempo::from_bpm(60., 4);
+    let mut notes = parse_voice("C4 E4", Hand::Right, tempo).unwrap();
+    notes[1].duration = Seconds(0.04);
+    let song = Song::new("short ending", tempo, notes).unwrap();
+    let mut h = Harness::new(song, PlayMode::Play);
+    h.tap(KeyCode::F3);
+    h.run_until(-0.01);
+    h.midi(60, KeyEdge::Down);
+    h.midi(60, KeyEdge::Up);
+    while h.time().0 < 1.0 && drill_passes(&h) == 0 {
+        h.frames(1);
+    }
+    h.frames(5);
+    h
+}
+
+#[test]
+fn loop_leaves_the_full_late_window_for_a_short_final_note() {
+    let mut h = short_final_note();
+    assert_eq!(drill_passes(&h), 0);
+    h.midi(64, KeyEdge::Down);
+    h.frames(1);
+    let looping = h
+        .app
+        .world()
+        .resource::<keybard::app::section::SectionLoop>()
+        .looping()
+        .unwrap();
+    assert_eq!(looping.passes, 1);
+    assert_eq!(looping.last_pass.unwrap().hits, 2);
+}
+
+#[test]
+fn a_short_final_note_cannot_disappear_from_the_loop_score() {
+    let mut h = short_final_note();
+    h.frames(15);
+    let looping = h
+        .app
+        .world()
+        .resource::<keybard::app::section::SectionLoop>()
+        .looping()
+        .unwrap();
+    assert_eq!(looping.passes, 1);
+    assert_eq!(looping.last_pass.unwrap().missed, 1);
+    assert_eq!(looping.clean_passes, 0);
+    assert_eq!(h.transport().speed, Speed::FULL);
+}
+
+#[test]
+fn paused_seeks_do_not_complete_loop_passes() {
+    let mut h = Harness::new(song(), PlayMode::Play);
+    h.tap(KeyCode::F3);
+    h.tap(KeyCode::Space);
+    h.tap(KeyCode::ArrowRight);
+    h.tap(KeyCode::ArrowRight);
+    h.frames(5);
+    assert_eq!(drill_passes(&h), 0);
+    assert!(!drilling(&h));
+    assert_eq!(h.transport().state, PlayState::Paused);
+}
+
+#[test]
+fn switching_to_listen_discards_the_previous_drill_baseline() {
+    let mut h = drilling_at_70(Saves::memory());
+    while drill_passes(&h) < 1 {
+        h.frames(1);
+    }
+    h.world().write_message(Control::Listen);
+    h.frames(1);
+    assert!(!drilling(&h));
+    assert!((speed(&h) - 0.7).abs() < 1e-5);
+    assert_eq!(h.world().resource::<Judge>().0.focus(), None);
+    h.run_until(4.4);
+    h.frames(30);
+    assert_eq!(h.transport().state, PlayState::Finished);
+}
+
+fn four_bars_in_inspect() -> Harness {
+    let tempo = Tempo::from_bpm(240., 4);
+    let piece = Song::new(
+        "passages",
+        tempo,
+        parse_voice("C4/4 D4/4 E4/4 F4/4", Hand::Right, tempo).unwrap(),
+    )
+    .unwrap();
+    let mut h = Harness::new(piece, PlayMode::Play);
+    h.tap(KeyCode::Space);
+    h.click(Control::Inspect);
+    h
+}
+
+#[test]
+fn build_up_expands_only_after_two_consecutive_clean_passes() {
+    use keybard::app::section::SectionLoop;
+    use keybard::app::timeline::Action;
+    let mut h = four_bars_in_inspect();
+    h.world().write_message(Action::BuildUp);
+    h.frames(1);
+    let region = |h: &Harness| {
+        h.app
+            .world()
+            .resource::<SectionLoop>()
+            .looping()
+            .unwrap()
+            .region
+    };
+    assert_eq!(region(&h).end, Seconds(1.));
+    for (i, play) in [true, false, true, true].into_iter().enumerate() {
+        h.run_until(0.);
+        if play {
+            h.midi(60, KeyEdge::Down);
+            h.midi(60, KeyEdge::Up);
+        }
+        for _ in 0..100 {
+            if drill_passes(&h) > i as u32 {
+                break;
+            }
+            h.frames(1);
+        }
+        assert_eq!(drill_passes(&h), i as u32 + 1);
+        assert_eq!(region(&h).end, Seconds(if i == 3 { 2. } else { 1. }));
+        assert_eq!(h.transport().speed, Speed::FULL);
+    }
+    assert_eq!(
+        h.app.world().resource::<Judge>().0.focus(),
+        Some(region(&h))
+    );
+    h.run_until(1.);
+    assert_eq!(h.status(1), NoteStatus::Pending);
+}
+
+#[test]
+fn transition_rehearses_the_bar_before_the_playhead_and_the_current_bar() {
+    use keybard::app::timeline::Action;
+    let mut h = four_bars_in_inspect();
+    h.world().write_message(Action::Seek(0.5));
+    h.world().write_message(Action::Transition);
+    h.frames(1);
+    let focus = h.world().resource::<Judge>().0.focus().unwrap();
+    assert_eq!((focus.start, focus.end), (Seconds(1.), Seconds(3.)));
+    assert!(h.time() < focus.start);
+}
+
+#[test]
+fn graduated_hands_practises_each_part_and_restores_the_players_setting() {
+    use keybard::app::timeline::Action;
+    let tempo = Tempo::from_bpm(240., 4);
+    let notes = parse_voice("C4/4", Hand::Right, tempo)
+        .unwrap()
+        .into_iter()
+        .chain(parse_voice("C3/4", Hand::Left, tempo).unwrap())
+        .collect();
+    let piece = Song::new("both", tempo, notes).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let saves = Saves::at(dir.path());
+    let mut h = Harness::with(piece, PlayMode::Play, Player::Human, saves.clone());
+    h.tap(KeyCode::F2);
+    h.tap(KeyCode::F2);
+    h.tap(KeyCode::Space);
+    h.click(Control::Inspect);
+    h.world().write_message(Action::Hands);
+    h.frames(1);
+    for (pass, pitch) in [60, 60, 48, 48].into_iter().enumerate() {
+        let hands = if pitch == 60 {
+            Hands::Right
+        } else {
+            Hands::Left
+        };
+        assert_eq!(h.app.world().resource::<Judge>().0.hands(), hands);
+        h.run_until(0.);
+        h.midi(pitch, KeyEdge::Down);
+        h.midi(pitch, KeyEdge::Up);
+        for _ in 0..100 {
+            if drill_passes(&h) > pass as u32 {
+                break;
+            }
+            h.frames(1);
+        }
+        assert_eq!(drill_passes(&h), pass as u32 + 1);
+        assert_eq!(h.transport().speed, Speed::FULL);
+    }
+    assert_eq!(h.app.world().resource::<Judge>().0.hands(), Hands::Both);
+    assert_eq!(saves.load_settings(&saves.current()).hands, Hands::Left);
+    h.tap(KeyCode::F3);
+    assert_eq!(h.app.world().resource::<Judge>().0.hands(), Hands::Left);
+}
+
+#[test]
+fn practice_rolls_over_without_restarting_the_app() {
+    use keybard::app::practice::Practice;
+    use keybard::streak::Day;
+    let mut h = Harness::with(song(), PlayMode::Play, Player::Autopilot, Saves::memory());
+    let today = Day::today();
+    let yesterday = Day(today.0 - 1);
+    {
+        let mut p = h.world().resource_mut::<Practice>();
+        p.today = yesterday;
+        p.log.add(yesterday, Seconds(65.));
+    }
+    h.frames(4);
+    let p = h.world().resource::<Practice>();
+    assert_eq!(p.today, today);
+    assert_eq!(p.log.on(yesterday), Seconds(65.));
+    assert!(p.log.on(today).0 > 0.);
+}
+
+#[test]
+fn daily_lesson_retries_at_the_same_speed_and_pauses_after_perfect_timing() {
+    use keybard::app::section::SectionLoop;
+    use keybard::app::timeline::Action;
+    let mut h = four_bars_in_inspect();
+    h.world().write_message(Action::Lesson);
+    h.frames(1);
+    let speed = h.world().resource::<Transport>().speed;
+    for (i, offset) in [0.15, 0.].into_iter().enumerate() {
+        h.run_until(offset);
+        h.midi(60, KeyEdge::Down);
+        h.midi(60, KeyEdge::Up);
+        for _ in 0..100 {
+            h.frames(1);
+            if h.world()
+                .resource::<SectionLoop>()
+                .looping()
+                .unwrap()
+                .passes
+                > i as u32
+            {
+                break;
+            }
+        }
+        let drill = h.world().resource::<SectionLoop>().looping().unwrap();
+        assert_eq!(drill.region.end, Seconds(1.));
+        assert_eq!(drill.passes, i as u32 + 1);
+        let transport = h.world().resource::<Transport>();
+        assert_eq!(transport.speed, speed);
+        assert_eq!(transport.state == PlayState::Paused, i == 1);
+    }
+}
+
+#[test]
+fn daily_lesson_moves_on_after_saving_the_previous_bar() {
+    use keybard::app::timeline::Action;
+    let dir = tempfile::tempdir().unwrap();
+    let tempo = Tempo::from_bpm(240., 4);
+    let song = Song::new(
+        "daily",
+        tempo,
+        parse_voice("C4/4 D4/4", Hand::Right, tempo).unwrap(),
+    )
+    .unwrap();
+    let mut h = Harness::with(song, PlayMode::Play, Player::Human, Saves::at(dir.path()));
+    h.tap(KeyCode::Space);
+    let inspect = |h: &mut Harness, label: &str| {
+        h.click(Control::Inspect);
+        assert!(
+            (0..240).any(|_| {
+                h.frames(1);
+                let mut captions = h.world().query::<&bevy::prelude::Text>();
+                captions
+                    .iter(h.app.world())
+                    .any(|text| text.0.contains(label))
+            }),
+            "expected {label}"
+        );
+    };
+    inspect(&mut h, "New bar 1");
+    h.world().write_message(Action::Lesson);
+    h.frames(1);
+    assert_eq!(h.transport().state, PlayState::Playing);
+    h.run_until(0.);
+    h.midi(60, KeyEdge::Down);
+    h.midi(60, KeyEdge::Up);
+    assert!((0..120).any(|_| {
+        h.frames(1);
+        h.transport().state == PlayState::Paused
+    }));
+    inspect(&mut h, "New bar 2");
+}

@@ -80,7 +80,15 @@ impl Practice {
 pub fn plugin(store: RecordStore) -> impl Fn(&mut App) {
     move |app: &mut App| {
         app.insert_resource(Practice::open(store.clone()))
+            .add_systems(First, refresh_day)
             .add_systems(Update, accumulate.in_set(Phase::Simulate).after(advance));
+    }
+}
+
+fn refresh_day(mut practice: ResMut<Practice>) {
+    let today = Day::today();
+    if practice.today != today {
+        practice.today = today;
     }
 }
 

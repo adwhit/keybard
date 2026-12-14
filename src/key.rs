@@ -1,7 +1,7 @@
 //! Key signatures: inferring one from a song, spelling pitches to suit it
 //! and deciding which notes need accidentals.
 
-use crate::music::{Accidental, Letter, MidiNote, Spelled};
+use crate::music::{Accidental, Letter, MidiNote, PitchClass, Spelled};
 
 /// Sharps (positive) or flats (negative) in the signature.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -25,6 +25,11 @@ fn natural_semitone(letter: Letter) -> u8 {
 }
 
 impl KeySignature {
+    /// Prefer the enharmonic major key with fewer accidentals.
+    pub fn major(root: PitchClass) -> Self {
+        Self([0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5][usize::from(root.semitone())])
+    }
+
     pub fn new(accidentals: i8) -> Self {
         Self(accidentals.clamp(-7, 7))
     }
@@ -65,11 +70,17 @@ impl KeySignature {
         })
     }
 
-    /// Spell a pitch: white keys as naturals, black keys as flats in flat
-    /// keys and sharps otherwise.
+    /// Use the signature's spelling, including E sharp in F sharp major.
     pub fn spell(self, note: MidiNote) -> Spelled {
         let pc = note.pitch_class();
         let octave = note.octave();
+        if self.0 >= 6 && pc == PitchClass::F {
+            return Spelled {
+                letter: Letter::E,
+                accidental: Accidental::Sharp,
+                octave,
+            };
+        }
         match pc.accidental() {
             Accidental::Natural | Accidental::Flat => Spelled {
                 letter: pc.letter(),
@@ -101,18 +112,20 @@ impl KeySignature {
     /// The signature (up to five sharps or flats) that fits the most music,
     /// weighting notes by how long they sound. Ties go to fewer accidentals.
     pub fn infer(notes: impl IntoIterator<Item = (MidiNote, f32)>) -> Self {
-        let notes: Vec<(MidiNote, f32)> = notes.into_iter().collect();
-        let fit = |key: Self| -> f32 {
-            notes
-                .iter()
-                .filter(|(n, _)| key.contains_pitch_class(n.pitch_class().semitone()))
-                .map(|(_, w)| w)
+        let mut durations = [0_f64; 12];
+        for (note, weight) in notes {
+            durations[usize::from(note.pitch_class().semitone())] += f64::from(weight);
+        }
+        let fit = |key: Self| -> f64 {
+            (0..12)
+                .filter(|&pc| key.contains_pitch_class(pc))
+                .map(|pc| durations[usize::from(pc)])
                 .sum()
         };
         (-MAX_ACCIDENTALS..=MAX_ACCIDENTALS)
             .map(Self)
             .map(|key| (key, fit(key)))
-            .fold(None, |best: Option<(Self, f32)>, (key, score)| match best {
+            .fold(None, |best: Option<(Self, f64)>, (key, score)| match best {
                 Some((b, s)) if s > score + 1e-4 => Some((b, s)),
                 Some((b, s)) if (s - score).abs() <= 1e-4 && b.0.abs() <= key.0.abs() => {
                     Some((b, s))

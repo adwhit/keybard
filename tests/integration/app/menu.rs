@@ -564,3 +564,76 @@ fn the_page_follows_the_song() {
     h.frames(2);
     assert!(h.has_button(Control::SelectSong(7)));
 }
+
+#[test]
+fn dropping_a_folder_skips_bad_files_and_selects_the_first_sorted_song() {
+    use bevy::window::FileDragAndDrop;
+    use keybard::app::songs::Titles;
+    let mut h = on_start_screen();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path();
+    std::fs::create_dir(path.join("sub")).unwrap();
+    for file in ["sub/B.MIDI", "A.mid", "ignore.txt"] {
+        std::fs::write(path.join(file), crate::midi_file::single_key_file()).unwrap();
+    }
+    std::fs::write(path.join("bad.mid"), b"bad").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(path, path.join("sub/link")).unwrap();
+    for file in [path.to_owned(), path.join("A.mid")] {
+        h.world().write_message(FileDragAndDrop::DroppedFile {
+            window: Entity::PLACEHOLDER,
+            path_buf: file,
+        });
+    }
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while h.world().resource::<Playlist>().entries().len() == SONGS.len()
+        && std::time::Instant::now() < deadline
+    {
+        h.frames(1);
+    }
+    let titles = &h.world().resource::<Titles>().0[SONGS.len()..];
+    assert_eq!(
+        titles.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(),
+        ["A", "B"]
+    );
+    assert_eq!(h.world().resource::<Playlist>().current(), SONGS.len());
+    assert_eq!(*h.world().resource::<Screen>(), Screen::Menu);
+}
+
+#[test]
+fn title_search_selects_a_song_without_starting_playback() {
+    let mut h = on_start_screen();
+    h.tap(KeyCode::Slash);
+    h.type_text("eLIse");
+    h.tap(KeyCode::Enter);
+    assert_eq!(h.world().resource::<Playlist>().current(), 2);
+    assert_eq!(*h.world().resource::<Screen>(), Screen::Menu);
+    h.tap(KeyCode::Slash);
+    h.type_text("scale");
+    h.tap(KeyCode::Escape);
+    assert_eq!(h.world().resource::<Playlist>().current(), 2);
+    assert_eq!(*h.world().resource::<Screen>(), Screen::Menu);
+}
+
+#[test]
+fn recent_shortcut_cycles_played_songs_without_counting_menu_browsing() {
+    let mut h = on_start_screen();
+    for index in [0, 2] {
+        h.click(Control::SelectSong(index));
+        h.tap(KeyCode::Enter);
+        h.tap(KeyCode::Escape);
+    }
+    h.click(Control::SelectSong(1));
+    for index in [2, 0, 2] {
+        h.tap(KeyCode::F12);
+        assert_eq!(h.world().resource::<Playlist>().current(), index);
+    }
+}
+
+#[test]
+fn estimated_difficulty_distinguishes_a_single_note_from_a_two_hand_piece() {
+    use keybard::builtin::Difficulty;
+    let one = keybard::midi_file::parse("single", &crate::midi_file::single_key_file()).unwrap();
+    assert_eq!(Difficulty::estimate(&one).get(), 1);
+    assert!(Difficulty::estimate(&BuiltinSong::FurElise.load().unwrap()).get() >= 4);
+}

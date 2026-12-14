@@ -27,7 +27,9 @@ use super::{ActiveSong, Judge};
 use super::{Phase, palette};
 use crate::chord_keys::Inversion;
 use crate::layout;
-use crate::saves::{Fingering, NoteNames, PlayerName, SaveFile, Saves, Settings};
+use crate::saves::{
+    Collection, Fingering, NoteNames, PlayerName, Preferences, SaveFile, Saves, Settings,
+};
 
 /// The player whose saves are in use.
 #[derive(Resource, Debug, Clone)]
@@ -47,6 +49,7 @@ impl Profile {
 pub fn plugin(profile: Profile) -> impl Fn(&mut App) {
     move |app: &mut App| {
         app.insert_resource(PlayerList(profile.saves.players()))
+            .insert_resource(Collection::load(&profile.saves, &profile.player))
             .init_resource::<SongRequest>()
             .add_systems(Update, request_song.in_set(ReadControls))
             .insert_resource(profile.clone())
@@ -184,6 +187,10 @@ fn type_name(
     mut screen: ResMut<Screen>,
     mut switch: Switch,
 ) {
+    if *screen != Screen::Players {
+        keys.clear();
+        return;
+    }
     let Some(name) = typing.0.as_mut() else {
         keys.clear();
         return;
@@ -255,6 +262,7 @@ fn choose(
 /// Everything that changes with the player: their records and settings.
 #[derive(SystemParam)]
 struct Switch<'w> {
+    collection: ResMut<'w, Collection>,
     bests: ResMut<'w, Bests>,
     unlocked: ResMut<'w, Unlocked>,
     practice: ResMut<'w, Practice>,
@@ -290,6 +298,7 @@ impl Switch<'_> {
         *self.unlocked = Unlocked::open(profile.store(SaveFile::Achievements));
         self.practice.switch(profile.store(SaveFile::Practice));
         *self.challenges = Challenges::open(profile.store(SaveFile::Challenges));
+        *self.collection = Collection::load(&profile.saves, &profile.player);
         let settings = profile.saves.load_settings(&profile.player);
         self.transport.wait = settings.wait;
         self.transport.speed = settings.speed;
@@ -314,7 +323,7 @@ impl Switch<'_> {
         *self.book = ChordBook::with_progress(settings.chord_book.iter().copied());
         self.song.0 = settings
             .song
-            .and_then(|title| self.titles.0.iter().position(|t| *t == title));
+            .and_then(|id| self.titles.0.iter().position(|t| t.id == Some(id)));
     }
 }
 
@@ -356,14 +365,14 @@ fn gather(
     let yours = attempt.yours();
     Settings {
         wait: yours.map_or(transport.wait, |y| y.wait),
-        hands: yours.map_or_else(|| judge.0.hands(), |y| y.hands),
+        hands: yours.map_or_else(|| judge.0.preferred_hands(), |y| y.hands),
         speed: yours.map_or_else(|| section.your_speed(transport), |y| y.speed),
         sight_reading: yours.map_or(view, |y| y.view) == View::SightReading,
         metronome: metronome == Metronome::On,
         fingering,
         note_names,
         midi_muted: echo == MidiEcho::Mute,
-        song: Some(song.0.title.clone()),
+        song: Some(song.0.id()),
         chord_book,
     }
 }
@@ -384,6 +393,7 @@ fn save_settings(
     section: Res<SectionLoop>,
     attempt: Res<Attempt>,
     mut saved: Local<Option<(PlayerName, Settings)>>,
+    mut collection: ResMut<Collection>,
 ) {
     let now = gather(
         &transport,
@@ -401,6 +411,19 @@ fn save_settings(
         .is_some_and(|(player, settings)| *player == profile.player && *settings != now);
     if changed {
         profile.saves.save_settings(&profile.player, &now);
+        if attempt.yours().is_none()
+            && let Some(id) = now.song
+        {
+            let prefs = Preferences {
+                hands: now.hands,
+                speed: now.speed,
+                wait: now.wait,
+            };
+            if collection.preferences.get(&id) != Some(&prefs) {
+                collection.preferences.insert(id, prefs);
+                collection.save(&profile.saves, &profile.player);
+            }
+        }
     }
     *saved = Some((profile.player.clone(), now));
 }

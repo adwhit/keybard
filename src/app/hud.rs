@@ -290,12 +290,20 @@ fn update_info(
 ) {
     let looping = || {
         section.looping().map_or_else(String::new, |looping| {
-            let tempo = song.0.tempo;
-            let first = looping.region.first_bar(tempo);
-            let last = first + looping.region.bars(tempo) - 1;
+            let first = looping.region.first_bar(&song.0);
+            let last = first + looping.region.bars(&song.0) - 1;
             let mut line = format!("Looping bars {first}-{last} · pass {}", looping.passes + 1);
             if transport.mode().is_scored() {
-                line.push_str(&format!(" · {} clean", looping.clean_passes));
+                if looping.is_lesson() {
+                    line.push_str(" · Daily lesson · aim for all Perfect");
+                } else if let Some(qualified) = looping.build_progress() {
+                    let stage = looping
+                        .training_hands()
+                        .map_or("Build up", |hands| hands.label());
+                    line.push_str(&format!(" · {stage} {}/2", u8::from(qualified)));
+                } else {
+                    line.push_str(&format!(" · {} clean", looping.clean_passes));
+                }
                 if let Some(pass) = looping.last_pass {
                     line.push_str(&format!(
                         " · last: {} hit, {} missed, {} wrong",
@@ -386,8 +394,11 @@ fn current_best(
     judge: &Judge,
     transport: &Transport,
 ) -> Option<Best> {
+    if judge.0.practice_only() {
+        return None;
+    }
     bests.records.best(&RecordKey {
-        title: song.0.title.clone(),
+        song: song.0.id(),
         mode: transport.mode(),
         hands: judge.0.hands(),
     })

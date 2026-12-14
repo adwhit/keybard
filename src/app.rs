@@ -8,18 +8,22 @@
 //! drive it.
 
 mod audio;
+pub mod audio_clock;
 mod autopilot;
 pub mod book;
+pub mod calibration;
 pub mod challenge;
 pub mod controls;
 #[cfg(target_os = "macos")]
 mod display_activity;
 pub mod drill;
+pub mod ear;
 pub mod effects;
 pub mod falling;
 pub mod fonts;
 mod frame_pacing;
 pub mod heat;
+mod history;
 pub mod hud;
 pub mod input;
 pub mod inspect;
@@ -39,7 +43,9 @@ pub mod settings_panel;
 mod snapshot;
 pub mod songs;
 mod textures;
+pub mod timeline;
 pub mod transport;
+pub mod voices;
 pub mod widgets;
 
 use std::time::Duration;
@@ -171,7 +177,12 @@ pub struct Options {
 
 const HEADLESS_FRAME: Duration = Duration::from_micros(16_667);
 
-fn default_plugins(backend: &Backend, logging: Logging, title: &str) -> PluginGroupBuilder {
+fn default_plugins(
+    backend: &Backend,
+    logging: Logging,
+    title: &str,
+    headless_interval: Duration,
+) -> PluginGroupBuilder {
     let plugins = match backend {
         Backend::Windowed => {
             let mut window = Window {
@@ -204,7 +215,7 @@ fn default_plugins(backend: &Backend, logging: Logging, title: &str) -> PluginGr
                 ..default()
             })
             .disable::<WinitPlugin>()
-            .add(ScheduleRunnerPlugin::run_loop(HEADLESS_FRAME)),
+            .add(ScheduleRunnerPlugin::run_loop(headless_interval)),
         Backend::Offscreen(_) => DefaultPlugins
             .set(WindowPlugin {
                 primary_window: None,
@@ -235,7 +246,7 @@ pub fn build(options: Options) -> App {
     };
     let mut section = section::SectionLoop::default();
     if let Some(bar) = options.loop_from {
-        let looping = section::Looping::from_bar(options.song.tempo, bar, options.song.duration());
+        let looping = section::Looping::from_bar(&options.song, bar);
         transport.time = looping.region.start + transport.start;
         performance.seek(&options.song, transport.time);
         let speed = transport.speed;
@@ -243,10 +254,28 @@ pub fn build(options: Options) -> App {
     }
 
     let mut app = App::new();
+    app.insert_resource(history::Writer::new(
+        options.player == Player::Human
+            && profile
+                .saves
+                .file(&profile.player, SaveFile::History)
+                .is_some(),
+    ));
+    // Unattended demos can advance in deterministic steps without sleeping.
+    // Keep the wall clock for any run that could accept live input.
+    let fast_demo = options.player == Player::Autopilot
+        && options.midi_input == MidiInput::Disabled
+        && options.loop_from.is_none()
+        && options.screen == menu::Screen::Song;
     app.add_plugins(default_plugins(
         &options.backend,
         options.logging,
         &options.song.title,
+        if fast_demo {
+            Duration::ZERO
+        } else {
+            HEADLESS_FRAME
+        },
     ));
     info!(
         title = %options.song.title,
@@ -277,6 +306,7 @@ pub fn build(options: Options) -> App {
         .insert_resource(book::ChordBook::with_progress(
             settings.chord_book.iter().copied(),
         ))
+        .init_resource::<calibration::MidiOffset>()
         .insert_resource(ActiveSong(options.song))
         .add_message::<PlayTone>()
         .add_message::<Feedback>()
@@ -340,6 +370,9 @@ pub fn build(options: Options) -> App {
             app.add_plugins((menubar::plugin, display_activity::plugin));
         }
         Backend::Headless => {
+            if fast_demo {
+                app.insert_resource(TimeUpdateStrategy::ManualDuration(HEADLESS_FRAME));
+            }
             app.add_systems(Update, exit_when_finished.after(Phase::Present));
             // Headless worlds are tiny: thread hand-offs cost more than they
             // save, and many apps stepped in parallel (tests) fight over the

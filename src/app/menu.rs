@@ -2,6 +2,7 @@
 //! start. Escape
 //! during a song comes back here; Escape here quits.
 
+mod browser;
 use bevy::prelude::*;
 use tracing::info;
 
@@ -80,7 +81,8 @@ struct ChordReadout;
 
 pub fn plugin(screen: Screen) -> impl Fn(&mut App) {
     move |app: &mut App| {
-        app.insert_resource(screen)
+        app.add_plugins(browser::plugin)
+            .insert_resource(screen)
             .init_resource::<SongPage>()
             .add_systems(Startup, (spawn_screen, fill_settings_slot).chain())
             .add_systems(Update, (navigate, turn_page).in_set(Phase::Input))
@@ -243,7 +245,7 @@ fn spawn_screen(mut commands: Commands) {
                                     ..default()
                                 },
                                 children![
-                                    heading("Songs, easiest first · difficulty · your best"),
+                                    (browser::Heading,heading("")),
                                     (Node {
                                         flex_grow: 1.0,
                                         ..default()
@@ -394,9 +396,10 @@ fn fill_song_rows(
             .get(i)
             .and_then(|source| source.difficulty())
             .map(|d| d.to_string())
+            .or_else(|| title.estimate.map(|d| format!("~{d}")))
             .unwrap_or_default();
         let row = commands
-            .spawn(button(Control::SelectSong(i), title.clone(), 15.0))
+            .spawn(button(Control::SelectSong(i), title.title.clone(), 15.0))
             // Wider than a plain button, title left and best right.
             .insert(Node {
                 width: Val::Px(600.0),
@@ -496,13 +499,17 @@ fn refresh(
         return;
     }
     bests_text.iter_mut().for_each(|(best, mut text)| {
-        let title = titles.0.get(best.0).cloned().unwrap_or_default();
-        let record = bests.records.best(&RecordKey {
-            title,
-            // Bests for what Play would start.
-            mode: transport.play_mode(),
-            hands: judge.0.hands(),
-        });
+        let record = titles
+            .0
+            .get(best.0)
+            .and_then(|entry| entry.id)
+            .and_then(|song| {
+                bests.records.best(&RecordKey {
+                    song,
+                    mode: transport.play_mode(),
+                    hands: judge.0.hands(),
+                })
+            });
         let score = record.map_or_else(
             || "not played".to_owned(),
             |b| {

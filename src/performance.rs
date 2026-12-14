@@ -2,12 +2,13 @@
 //! are judged against the score. Pure logic, no Bevy.
 
 mod insights;
+mod pitches;
+pub use pitches::{PitchCount, PitchRow};
 mod score;
-mod speed;
 
-pub use insights::{Expression, Insights, LOUDNESS_LEAN, MOST_MISSED, Tendency};
+pub use insights::{Expression, Insights, LOUDNESS_LEAN, MOST_MISSED, Tendency, TimingSpread};
+pub use keybard_clock::Speed;
 pub use score::{Grade, HIT_WINDOW, Heat, Score, Timing};
-pub use speed::Speed;
 
 use crate::dynamics::{self, Touch, Velocity};
 use crate::music::MidiNote;
@@ -172,32 +173,61 @@ pub struct Advance {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Performance {
     statuses: Vec<NoteStatus>,
+    /// All notes before this cursor are resolved. Only seek can rearm them.
+    resolved_prefix: usize,
+    practice_only: bool,
+    midi_offset: Seconds,
     score: Score,
     /// In Wait mode, how long the clock has been held at the current note.
     stall: Seconds,
     hands: Hands,
+    training_hands: Option<Hands>,
     /// A drilled section: only notes starting in it are the player's.
     focus: Option<LoopRegion>,
     /// Timing of each hit note (negative = early), for insights.
-    offsets: Vec<Seconds>,
+    pub(crate) offsets: Vec<Seconds>,
     /// How hard each hit note was played, when the keyboard can tell.
-    touches: Vec<Option<Velocity>>,
+    pub(crate) touches: Vec<Option<Velocity>>,
+    down: std::collections::HashMap<MidiNote, (NoteId, Seconds)>,
+    pub(crate) lengths: Vec<Option<Seconds>>,
 }
 
 impl Performance {
     pub fn new(song: &Song) -> Self {
         Self {
+            practice_only: false,
+            midi_offset: Seconds(0.),
+            resolved_prefix: 0,
             statuses: vec![NoteStatus::Pending; song.notes().len()],
             score: Score::default(),
             stall: Seconds(0.0),
             hands: Hands::Both,
+            training_hands: None,
             focus: None,
             offsets: vec![Seconds(0.0); song.notes().len()],
             touches: vec![None; song.notes().len()],
+            down: Default::default(),
+            lengths: vec![None; song.notes().len()],
         }
     }
 
+    pub fn set_midi_offset(&mut self, ms: i16) {
+        self.midi_offset = Seconds(f32::from(ms.clamp(-150, 150)) / 1000.);
+    }
+
+    pub fn late_window(&self, speed: Speed) -> Seconds {
+        Seconds((HIT_WINDOW.0 + self.midi_offset.0.max(0.)) * speed.get())
+    }
+
     pub fn hands(&self) -> Hands {
+        self.training_hands.unwrap_or(self.hands)
+    }
+
+    pub(crate) fn set_training_hands(&mut self, hands: Option<Hands>) {
+        self.training_hands = hands;
+    }
+
+    pub(crate) fn preferred_hands(&self) -> Hands {
         self.hands
     }
 
@@ -209,6 +239,7 @@ impl Performance {
     /// Limit the player's part to notes starting in `region` (a drilled
     /// section); the computer plays the rest, as a warm-up and a tail.
     pub fn set_focus(&mut self, region: Option<LoopRegion>) {
+        self.practice_only |= region.is_some();
         self.focus = region;
     }
 
@@ -223,7 +254,7 @@ impl Performance {
 
     /// The player's notes: their hands, within the focus if there is one.
     fn owns(&self, note: &Note) -> bool {
-        self.hands.includes(note.hand) && self.focus.is_none_or(|r| r.contains(note.start))
+        self.hands().includes(note.hand) && self.focus.is_none_or(|r| r.contains(note.start))
     }
 
     pub fn status(&self, id: NoteId) -> NoteStatus {
@@ -234,12 +265,34 @@ impl Performance {
         &self.score
     }
 
+    /// During count-in the player can still configure a fresh attempt.
+    pub fn settings_changed(&mut self, time: Seconds) {
+        self.practice_only |= time.0 >= 0. || self.score.judged() > 0 || self.score.wrong > 0;
+    }
+
+    pub fn practice_only(&self) -> bool {
+        self.practice_only
+    }
+
+    /// Each owned note must be judged exactly once to qualify.
+    pub fn complete_run(&self, song: &Song) -> bool {
+        !self.practice_only
+            && self.score.judged() > 0
+            && self.score.judged() == song.notes().iter().filter(|note| self.owns(note)).count()
+    }
+
     /// Prepare to play from `time`: everything from there on is pending again,
     /// anything earlier that was never played is skipped.
     pub fn seek(&mut self, song: &Song, time: Seconds) {
+        self.settings_changed(time);
+        self.down.clear();
+        self.resolved_prefix = song.notes().partition_point(|n| n.start < time);
         song.iter()
             .filter(|(_, note)| note.start >= time)
-            .for_each(|(id, _)| self.touches[id.0] = None);
+            .for_each(|(id, _)| {
+                self.touches[id.0] = None;
+                self.lengths[id.0] = None;
+            });
         song.iter().for_each(|(id, note)| {
             let status = &mut self.statuses[id.0];
             *status = match *status {
@@ -261,12 +314,38 @@ impl Performance {
         let (hands, focus) = (self.hands, self.focus);
         *self = Self::new(song);
         self.hands = hands;
-        self.focus = focus;
+        self.set_focus(focus);
+    }
+
+    pub(crate) fn has_pending_in(&self, song: &Song, region: LoopRegion) -> bool {
+        let notes = song.notes();
+        let first = notes.partition_point(|n| n.start < region.start);
+        let end = notes.partition_point(|n| n.start < region.end);
+        (first..end).any(|i| self.statuses[i] == NoteStatus::Pending && self.owns(&notes[i]))
     }
 
     /// Pending notes starting before `before`, optionally only one owner's.
-    fn pending_starting_before(&self, song: &Song, before: Seconds, owner: Owner) -> Vec<NoteId> {
-        song.iter()
+    fn pending_starting_before(
+        &mut self,
+        song: &Song,
+        before: Seconds,
+        owner: Owner,
+    ) -> Vec<NoteId> {
+        let before = self
+            .focus
+            .map_or(before, |r| Seconds(before.0.min(r.end.0)));
+        while self
+            .statuses
+            .get(self.resolved_prefix)
+            .is_some_and(|s| *s != NoteStatus::Pending)
+        {
+            self.resolved_prefix += 1;
+        }
+        song.notes()
+            .iter()
+            .enumerate()
+            .skip(self.resolved_prefix)
+            .map(|(i, n)| (NoteId(i), n))
             .take_while(|(_, n)| n.start < before)
             .filter(|(id, _)| self.statuses[id.0] == NoteStatus::Pending)
             .filter(|(_, n)| match owner {
@@ -284,7 +363,14 @@ impl Performance {
     }
 
     /// Move the clock from `from` towards `to` according to the play mode.
-    pub fn advance(&mut self, song: &Song, mode: PlayMode, from: Seconds, to: Seconds) -> Advance {
+    pub fn advance(
+        &mut self,
+        song: &Song,
+        speed: Speed,
+        mode: PlayMode,
+        from: Seconds,
+        to: Seconds,
+    ) -> Advance {
         match mode {
             PlayMode::Listen => {
                 let auto_played = self.pending_starting_before(song, to, Owner::Anyone);
@@ -303,11 +389,11 @@ impl Performance {
                 let time = match gate {
                     Some(start) if start > from => {
                         // Arriving at a new note: any overshoot is already waiting.
-                        self.stall = to - start;
+                        self.stall = Seconds((to - start).0 / speed.get());
                         start
                     }
                     Some(_) => {
-                        self.stall = self.stall + (to - from);
+                        self.stall = self.stall + Seconds((to - from).0 / speed.get());
                         from
                     }
                     None => {
@@ -329,7 +415,8 @@ impl Performance {
             PlayMode::Play => {
                 let auto_played = self.pending_starting_before(song, to, Owner::Computer);
                 self.auto_play(&auto_played);
-                let missed = self.pending_starting_before(song, to - HIT_WINDOW, Owner::Player);
+                let missed =
+                    self.pending_starting_before(song, to - self.late_window(speed), Owner::Player);
                 missed.iter().for_each(|id| {
                     self.statuses[id.0] = NoteStatus::Missed;
                     self.score.record_miss();
@@ -346,8 +433,7 @@ impl Performance {
     /// Accuracy of the player's judged notes in each bar (`None` where
     /// nothing has been judged yet), for spotting weak sections.
     pub fn bar_accuracy(&self, song: &Song) -> Vec<Option<f32>> {
-        let bar = song.tempo.bar_length().0;
-        let bars = (song.duration().0 / bar).ceil().max(1.0) as usize;
+        let bars = song.bar_count();
         let mut sums = vec![(0.0_f32, 0_u32); bars];
         song.iter()
             .filter(|(_, n)| self.owns(n))
@@ -359,7 +445,7 @@ impl Performance {
                         return None;
                     }
                 };
-                let index = ((n.start.0 / bar) as usize).min(bars - 1);
+                let index = song.bar_index(n.start).min(bars - 1);
                 Some((index, earned))
             })
             .for_each(|(index, earned)| {
@@ -374,14 +460,29 @@ impl Performance {
     /// Whether every one of the player's notes in a (0-based) bar was hit
     /// Perfect. Bars with none of the player's notes never count.
     pub fn bar_is_perfect(&self, song: &Song, bar: usize) -> bool {
-        let length = song.tempo.bar_length().0;
+        let first = song
+            .notes()
+            .partition_point(|n| song.bar_index(n.start) < bar);
         let mut notes = song
+            .notes()
             .iter()
+            .enumerate()
+            .skip(first)
+            .take_while(|(_, n)| song.bar_index(n.start) == bar)
+            .map(|(i, n)| (NoteId(i), n))
             .filter(|(_, n)| self.owns(n))
-            .filter(|(_, n)| ((n.start.0 / length + 1e-4) as usize) == bar)
             .peekable();
         notes.peek().is_some()
             && notes.all(|(id, _)| self.statuses[id.0] == NoteStatus::Hit(Timing::Perfect))
+    }
+
+    /// Physical key duration in score time. Pedal sustain is independent.
+    pub fn release(&mut self, pitch: MidiNote, time: Seconds) {
+        if let Some((id, start)) = self.down.remove(&pitch)
+            && time > start
+        {
+            self.lengths[id.0] = Some(time - start);
+        }
     }
 
     /// What to work on, from the player's judged notes.
@@ -398,16 +499,20 @@ impl Performance {
                 .collect();
             (!weights.is_empty()).then(|| weights.iter().sum::<f32>() / weights.len() as f32)
         };
-        let hit_offsets: Vec<f32> = song
+        let hit_offsets: Vec<(Seconds, f32)> = song
             .iter()
-            .filter(|(id, _)| matches!(self.statuses[id.0], NoteStatus::Hit(_)))
-            .map(|(id, _)| self.offsets[id.0].0)
+            .filter(|(id, n)| self.owns(n) && matches!(self.statuses[id.0], NoteStatus::Hit(_)))
+            .map(|(id, n)| (n.start, self.offsets[id.0].0))
             .collect();
-        let mean_offset = (!hit_offsets.is_empty())
-            .then(|| Seconds(hit_offsets.iter().sum::<f32>() / hit_offsets.len() as f32));
+        let mean_offset = (!hit_offsets.is_empty()).then(|| {
+            Seconds(
+                hit_offsets.iter().map(|(_, offset)| offset).sum::<f32>()
+                    / hit_offsets.len() as f32,
+            )
+        });
         let mut misses: Vec<(MidiNote, usize)> = Vec::new();
         song.iter()
-            .filter(|(id, _)| self.statuses[id.0] == NoteStatus::Missed)
+            .filter(|(id, n)| self.owns(n) && self.statuses[id.0] == NoteStatus::Missed)
             .for_each(
                 |(_, n)| match misses.iter_mut().find(|(p, _)| *p == n.pitch) {
                     Some((_, count)) => *count += 1,
@@ -416,7 +521,16 @@ impl Performance {
             );
         misses.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         misses.truncate(MOST_MISSED);
+        let (held, written) = song
+            .iter()
+            .filter_map(|(id, n)| {
+                let duration = self.lengths[id.0]?;
+                (self.owns(n) && n.duration.0 > 0.).then_some((duration.0, n.duration.0))
+            })
+            .fold((0., 0.), |(held, written), (h, w)| (held + h, written + w));
         Insights {
+            spread: TimingSpread::measure(&hit_offsets),
+            held_fraction: (written > 0.).then(|| held / written),
             right_accuracy: judged(Hand::Right),
             left_accuracy: judged(Hand::Left),
             mean_offset,
@@ -456,15 +570,36 @@ impl Performance {
         })
     }
 
+    /// Bound both hints and grading by the same inclusive time window.
+    fn candidates<'a>(
+        &'a self,
+        song: &'a Song,
+        time: Seconds,
+        speed: Speed,
+    ) -> impl Iterator<Item = (NoteId, &'a Note)> {
+        let radius = HIT_WINDOW.0 * speed.get();
+        let first = song
+            .notes()
+            .partition_point(|n| n.start.0 - time.0 < -radius);
+        song.notes()
+            .iter()
+            .enumerate()
+            .skip(first)
+            .take_while(move |(_, n)| n.start.0 - time.0 <= radius)
+            .filter(|(i, n)| self.statuses[*i] == NoteStatus::Pending && self.owns(n))
+            .map(|(i, n)| (NoteId(i), n))
+    }
+
     /// The player's pending note due near `time` whose pitch is closest to
     /// `pitch`, to suggest after a wrong press.
-    pub fn expected_near(&self, song: &Song, pitch: MidiNote, time: Seconds) -> Option<NoteId> {
-        song.iter()
-            .filter(|(id, n)| {
-                self.statuses[id.0] == NoteStatus::Pending
-                    && self.owns(n)
-                    && (n.start.0 - time.0).abs() <= HIT_WINDOW.0
-            })
+    pub fn expected_near(
+        &self,
+        song: &Song,
+        speed: Speed,
+        pitch: MidiNote,
+        time: Seconds,
+    ) -> Option<NoteId> {
+        self.candidates(song, time, speed)
             .min_by_key(|(_, n)| (i16::from(n.pitch.value()) - i16::from(pitch.value())).abs())
             .map(|(id, _)| id)
     }
@@ -477,31 +612,48 @@ impl Performance {
         time: Seconds,
         speed: Speed,
     ) -> PressOutcome {
-        let candidate = song
-            .iter()
-            .filter(|(id, n)| {
-                n.pitch == pitch
-                    && self.owns(n)
-                    && self.statuses[id.0] == NoteStatus::Pending
-                    && (n.start.0 - time.0).abs() <= HIT_WINDOW.0
-            })
+        self.judge_press(song, pitch, time, speed, Seconds(0.))
+    }
+
+    pub fn press_midi(
+        &mut self,
+        song: &Song,
+        pitch: MidiNote,
+        time: Seconds,
+        speed: Speed,
+    ) -> PressOutcome {
+        self.judge_press(song, pitch, time, speed, self.midi_offset)
+    }
+
+    fn judge_press(
+        &mut self,
+        song: &Song,
+        pitch: MidiNote,
+        time: Seconds,
+        speed: Speed,
+        latency: Seconds,
+    ) -> PressOutcome {
+        let adjusted = time - Seconds(latency.0 * speed.get());
+        let candidate = self
+            .candidates(song, adjusted, speed)
+            .filter(|(_, n)| n.pitch == pitch)
             .min_by(|(_, a), (_, b)| {
-                (a.start.0 - time.0)
+                (a.start.0 - adjusted.0)
                     .abs()
-                    .total_cmp(&(b.start.0 - time.0).abs())
+                    .total_cmp(&(b.start.0 - adjusted.0).abs())
             });
         match candidate {
             Some((id, note)) => {
-                // A note the clock is waiting on counts the wait as lateness.
                 let waited = if time >= note.start {
                     self.stall
                 } else {
-                    Seconds(0.0)
+                    Seconds(0.)
                 };
-                let offset = (time - note.start) + waited;
+                let offset = Seconds((time - note.start).0 / speed.get()) + waited - latency;
                 let timing = Timing::from_offset(offset).unwrap_or(Timing::Good);
                 self.statuses[id.0] = NoteStatus::Hit(timing);
                 self.offsets[id.0] = offset;
+                self.down.insert(pitch, (id, time));
                 self.score.record_hit(timing, speed);
                 PressOutcome::Hit(Judgement {
                     note: id,

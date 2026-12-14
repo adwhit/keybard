@@ -66,3 +66,46 @@ mod watching {
         );
     }
 }
+
+#[test]
+fn device_timestamps_preserve_spacing_even_when_callbacks_are_batched() {
+    use std::time::{Duration, Instant};
+    let mut clock = keybard::midi_port::MidiClock::default();
+    let origin = Instant::now();
+    let batch = origin + Duration::from_millis(100);
+    assert_eq!(clock.instant(500_000, origin), origin);
+    let first = clock.instant(510_000, batch);
+    let second = clock.instant(570_000, batch);
+    assert_eq!(second - first, Duration::from_millis(60));
+    assert_eq!(clock.instant(1, batch), batch, "device clock restarted");
+}
+
+#[test]
+fn calibration_ignores_warmup_duplicates_and_outliers() {
+    use keybard::app::calibration::MidiOffset;
+    let taps = (0..20).flat_map(|beat| {
+        let t = beat * 600 + if beat < 6 { 200 } else { 65 };
+        [t, t + 10]
+    });
+    assert_eq!(MidiOffset::estimate(taps).unwrap().milliseconds(), 65);
+    assert_eq!(
+        MidiOffset::estimate((4..20).map(|i| i * 600 - 36))
+            .unwrap()
+            .milliseconds(),
+        -36
+    );
+    assert!(MidiOffset::estimate([2400; 16]).is_err());
+    assert!(
+        MidiOffset::estimate((4..20).map(|i| i * 600 + if i % 2 == 0 { 75 } else { -75 })).is_err()
+    );
+    assert!(MidiOffset::estimate((4..20).map(|i| i * 600 + 175)).is_err());
+}
+
+#[test]
+fn calibration_subtracts_output_compensation_once() {
+    use keybard::app::calibration::MidiOffset;
+    use keybard_clock::OutputOffset;
+    let taps = (4..20).map(|beat| beat * 600 + 75);
+    let corrected = MidiOffset::estimate_with_output(taps, OutputOffset::new(40).unwrap()).unwrap();
+    assert_eq!(corrected.milliseconds(), 35);
+}

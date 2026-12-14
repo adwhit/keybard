@@ -4,6 +4,9 @@
 //! by systems in [`SongLoad`] whenever [`ActiveSong`] changes, including the
 //! first frame.
 
+mod import;
+mod library;
+
 use std::path::PathBuf;
 
 use bevy::prelude::*;
@@ -26,14 +29,16 @@ use crate::song::Song;
 #[derive(Debug, Clone, PartialEq)]
 pub enum SongSource {
     Builtin(BuiltinSong),
-    File(PathBuf),
+    Study(crate::exercise::Study),
+    File(PathBuf, midi_file::Import),
 }
 
 impl SongSource {
     pub fn load(&self) -> Result<Song, Error> {
         match self {
             Self::Builtin(b) => b.load(),
-            Self::File(path) => midi_file::load(path),
+            Self::Study(study) => study.load(),
+            Self::File(path, import) => import.load(path),
         }
     }
 
@@ -41,7 +46,7 @@ impl SongSource {
     pub fn difficulty(&self) -> Option<Difficulty> {
         match self {
             Self::Builtin(b) => Some(b.difficulty()),
-            Self::File(_) => None,
+            Self::File(..) | Self::Study(_) => None,
         }
     }
 }
@@ -89,7 +94,13 @@ struct SongClear;
 
 /// Cached titles, so lists don't reload every song each frame.
 #[derive(Resource, Debug, Default)]
-pub struct Titles(pub Vec<String>);
+pub struct Titles(pub Vec<SongSummary>);
+#[derive(Debug)]
+pub struct SongSummary {
+    pub title: String,
+    pub estimate: Option<Difficulty>,
+    pub id: Option<crate::song::SongId>,
+}
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Playlist>()
@@ -102,6 +113,7 @@ pub fn plugin(app: &mut App) {
                 .run_if(resource_changed::<ActiveSong>),
         )
         .add_systems(Startup, cache_titles)
+        .add_systems(Update, import::receive.before(ReadControls))
         .add_systems(Update, retitle_window.in_set(Phase::Present))
         .add_systems(Update, despawn_previous.in_set(SongClear))
         // Switch first, so this very frame clears, rebuilds and draws the
@@ -134,10 +146,20 @@ fn cache_titles(playlist: Res<Playlist>, mut titles: ResMut<Titles>) {
         .entries
         .iter()
         .map(|source| match source.load() {
-            Ok(song) => song.title,
-            Err(_) => match source {
-                SongSource::Builtin(b) => format!("{b:?}"),
-                SongSource::File(path) => path.display().to_string(),
+            Ok(song) => SongSummary {
+                estimate: matches!(source, SongSource::File(..))
+                    .then(|| Difficulty::estimate(&song)),
+                id: Some(song.id()),
+                title: song.title,
+            },
+            Err(_) => SongSummary {
+                estimate: None,
+                id: None,
+                title: match source {
+                    SongSource::Builtin(b) => format!("{b:?}"),
+                    SongSource::Study(study) => format!("{:?}", study.kind),
+                    SongSource::File(path, _) => path.display().to_string(),
+                },
             },
         })
         .collect();
@@ -156,6 +178,8 @@ pub(super) fn switch(
     mut judge: ResMut<Judge>,
     mut transport: ResMut<Transport>,
     mut section: ResMut<SectionLoop>,
+    collection: Res<crate::saves::Collection>,
+    attempt: Res<super::challenge::Attempt>,
 ) {
     // The last song request this frame wins.
     let Some(index) = controls
@@ -186,7 +210,14 @@ pub(super) fn switch(
     range.0 = KeyRange::covering(low, high);
     // A drill belongs to its song.
     section.stop(&mut transport);
-    let hands = judge.0.hands();
+    let mut hands = judge.0.preferred_hands();
+    if attempt.yours().is_none()
+        && let Some(prefs) = collection.preferences.get(&next.id())
+    {
+        hands = prefs.hands;
+        transport.speed = prefs.speed;
+        transport.wait = prefs.wait;
+    }
     judge.0 = Performance::new(&next);
     judge.0.set_hands(hands);
     let fresh = Transport::new(transport.run, transport.wait, next.tempo);

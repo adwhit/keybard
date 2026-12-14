@@ -19,7 +19,7 @@ use super::results::{Bests, ChallengeOutcome, LastResult, RecordStore, ResultsCa
 use super::songs::{self, Playlist, SongScoped, SongSource};
 use super::transport::Transport;
 use super::widgets::{button, label_text};
-use super::{ActiveSong, Judge, Phase, palette};
+use super::{Judge, Phase, palette};
 use crate::challenge::{Challenge, ChallengeLog, Guide, HISTORY, Status, Try, Verdict, skill};
 use crate::performance::{Hands, PlayMode, Score, Speed, Wait};
 use crate::records::RecordKey;
@@ -44,7 +44,7 @@ impl Challenges {
 
     fn save(&self) {
         if let RecordStore::File(path) = &self.store
-            && let Err(err) = fs::write(path, self.log.to_text())
+            && let Err(err) = crate::saves::write_atomic(path, &self.log.to_text())
         {
             warn!(%err, "could not save challenges");
         }
@@ -146,6 +146,8 @@ pub fn plugin(store: RecordStore) -> impl Fn(&mut App) {
 
 /// Keep a challenge on offer, matched to how you play now.
 fn offer(
+    titles: Res<songs::Titles>,
+    playlist: Res<Playlist>,
     screen: Res<Screen>,
     bests: Res<Bests>,
     practice: Res<Practice>,
@@ -156,10 +158,15 @@ fn offer(
     }
     let level = skill(
         |song, hands| {
+            let index = playlist
+                .entries()
+                .iter()
+                .position(|s| *s == SongSource::Builtin(song))?;
+
             bests
                 .records
                 .best(&RecordKey {
-                    title: song.title().to_owned(),
+                    song: titles.0.get(index)?.id?,
                     mode: PlayMode::Play,
                     hands,
                 })
@@ -227,7 +234,7 @@ fn begin(
 /// the start screen or another song.
 fn end(
     screen: Res<Screen>,
-    song: Res<ActiveSong>,
+    playlist: Res<Playlist>,
     result: Option<Res<LastResult>>,
     mut attempt: ResMut<Attempt>,
     mut transport: ResMut<Transport>,
@@ -240,7 +247,9 @@ fn end(
     let beaten = result
         .as_deref()
         .is_some_and(|r| matches!(r.challenge, ChallengeOutcome::Completed { .. }));
-    let left = *screen != Screen::Song || song.0.title != taking.challenge.song.title();
+    let left = *screen != Screen::Song
+        || playlist.entries().get(playlist.current())
+            != Some(&SongSource::Builtin(taking.challenge.song));
     if !(beaten || left) {
         return;
     }

@@ -51,6 +51,7 @@ bevy = { version = "0.20.1", default-features = false, features = [
     # Offscreen snapshots are saved as PNG
     "png",
 ] }
+blake3 = { version = "1.8.7", default-features = false }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 # No terminal colours or "did you mean" suggestions: fewer crates to build.
 clap = { version = "4.6.9", default-features = false, features = [
@@ -61,18 +62,19 @@ clap = { version = "4.6.9", default-features = false, features = [
     "error-context",
 ] }
 crossbeam-channel = "0.5.17"
+diesel = { version = "2.4.1", default-features = false, features = ["sqlite", "32-column-tables"] }
 directories = "6.0.0"
+hound = "3.5.1"
+keybard-clock = { version = "0.1.0", path = "crates/clock" }
 midir = "0.11.1"
 # Without the default "parallel" feature, which pulls in rayon.
 midly = { version = "0.5.3", default-features = false, features = ["std"] }
 # Rasterises assets/icon.svg (shapes only: no text, fonts or images).
 resvg = { version = "0.50.0", default-features = false }
 rodio = { version = "0.22.2", default-features = false, features = ["playback", "tracing"] }
+tempfile = "3.27.0"
 thiserror = "2.0.21"
 tracing = "0.1.44"
-
-[dev-dependencies]
-tempfile = "3.27.0"
 
 # Bevy is very slow unoptimised; optimise dependencies but not our crate.
 [profile.dev.package."*"]
@@ -89,7 +91,14 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSData"] }
 objc2-io-kit = { version = "0.3.2", default-features = false, features = ["pwr_mgt"] }
 
+[dev-dependencies]
+png = "0.18.1"
+
 # A little optimisation for our own crate makes headless test frames cheaper
 # without slowing incremental builds noticeably.
 [profile.dev]
 opt-level = 1
+
+[workspace]
+members = ["crates/clock"]
+resolver = "3"

@@ -1,0 +1,20 @@
+name: Keybard checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up build tools
+        run: |
+          brew install just
+          rustup component add rustfmt clippy
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+      - name: Check formatting, lints and headless tests
+        run: just check
+      - name: Build and verify the signed local bundle
+        run: just bundle

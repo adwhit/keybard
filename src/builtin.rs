@@ -34,6 +34,30 @@ pub enum BuiltinSong {
 pub struct Difficulty(u8);
 
 impl Difficulty {
+    /// Rough reading load for imported music, independent of the chosen speed.
+    pub fn estimate(song: &Song) -> Self {
+        let notes = song.notes();
+        let Some(first) = notes.first() else {
+            return Self(1);
+        };
+        let seconds = (song.duration().0 - first.start.0).max(1.);
+        let density = notes.len() as f32 / seconds;
+        let (low, high) = song.pitch_range();
+        let span = high.value() - low.value();
+        let hands = notes.iter().any(|n| n.hand != first.hand);
+        let chords = notes
+            .windows(2)
+            .filter(|pair| pair[0].start == pair[1].start)
+            .count();
+        let rank = 1
+            + (density / 1.5).min(4.) as u8
+            + u8::from(span > 7)
+            + u8::from(span > 24)
+            + 2 * u8::from(hands)
+            + u8::from(chords > notes.len() / 8);
+        Self(rank)
+    }
+
     pub const fn new(rank: u8) -> Option<Self> {
         if rank >= 1 && rank <= 10 {
             Some(Self(rank))
@@ -131,6 +155,12 @@ impl BuiltinSong {
         check_bars(score.title, Hand::Left, score.left, tempo)?;
         let right = parse_voice(score.right, Hand::Right, tempo)?;
         let left = parse_voice(score.left, Hand::Left, tempo)?;
-        Song::new(score.title, tempo, right.into_iter().chain(left).collect())
+        let song = Song::new(score.title, tempo, right.into_iter().chain(left).collect())?;
+        // The black-key appendix ends on a long A sharp that biases inference.
+        Ok(if self == Self::Scale {
+            song.with_key(crate::key::KeySignature::new(0))
+        } else {
+            song
+        })
     }
 }

@@ -284,3 +284,135 @@ fn carrying_on_ends_the_inspection() {
     assert!(h.has_button(Control::Restart));
     assert!(!h.has_button(Control::InspectLater));
 }
+
+fn timeline_action(h: &mut Harness, action: keybard::app::timeline::Action) {
+    h.world().write_message(action);
+    h.frames(1);
+}
+
+#[test]
+fn inspecting_a_timeline_seeks_and_snaps_without_starting_playback() {
+    use keybard::app::timeline::Action;
+    let mut h = inspecting();
+    timeline_action(&mut h, Action::Seek(0.6));
+    assert_eq!(h.time(), Seconds(2.));
+    timeline_action(&mut h, Action::Snap);
+    timeline_action(&mut h, Action::Seek(0.6));
+    assert_eq!(h.time(), Seconds(0.));
+    timeline_action(&mut h, Action::Snap);
+    timeline_action(&mut h, Action::Seek(0.6));
+    assert!((h.time().0 - 1.8).abs() < 1e-4);
+    timeline_action(&mut h, Action::ZoomIn);
+    timeline_action(&mut h, Action::Seek(0.5));
+    assert!((h.time().0 - 1.8).abs() < 1e-4);
+    assert_eq!(h.transport().state, PlayState::Paused);
+    assert!(h.world().resource::<Judge>().0.practice_only());
+    h.click(Control::EndInspect);
+    timeline_action(&mut h, Action::Seek(0.));
+    assert!((h.time().0 - 1.8).abs() < 1e-4);
+}
+
+#[test]
+fn named_timeline_loop_survives_reopening_and_starts_with_a_lead_in() {
+    use keybard::app::timeline::Action;
+    let dir = tempfile::tempdir().unwrap();
+    let open = || {
+        let tempo = Tempo::from_bpm(60., 4);
+        let song = Song::new(
+            "bars",
+            tempo,
+            parse_voice("C4/4 D4/4 E4/4 F4/4", Hand::Right, tempo).unwrap(),
+        )
+        .unwrap();
+        let mut h = Harness::with(song, PlayMode::Play, Player::Human, Saves::at(dir.path()));
+        h.tap(KeyCode::Space);
+        h.click(Control::Inspect);
+        h
+    };
+    let mut h = open();
+    for action in [
+        Action::Seek(0.25),
+        Action::Start,
+        Action::Seek(0.5),
+        Action::End,
+        Action::Save,
+    ] {
+        timeline_action(&mut h, action);
+    }
+    h.type_text("middle");
+    h.tap(KeyCode::Enter);
+    assert_eq!(h.transport().state, PlayState::Paused);
+    drop(h);
+    let mut h = open();
+    timeline_action(&mut h, Action::Recall);
+    assert!(h.ui_texts().iter().any(|s| s.contains("middle")));
+    assert_eq!(h.time(), Seconds(4.));
+    timeline_action(&mut h, Action::Drill);
+    let region = h
+        .world()
+        .resource::<keybard::app::section::SectionLoop>()
+        .looping()
+        .unwrap()
+        .region;
+    assert_eq!((region.start, region.end), (Seconds(4.), Seconds(12.)));
+    assert_eq!(h.transport().state, PlayState::Playing);
+    assert!(h.time() < region.start);
+    assert_eq!(h.world().resource::<Judge>().0.focus(), Some(region));
+}
+
+#[test]
+fn timeline_displays_only_matching_history_when_speed_changes() {
+    use keybard::history::{History, Take};
+    use keybard::performance::Performance;
+    let dir = tempfile::tempdir().unwrap();
+    let saves = Saves::at(dir.path());
+    let path = saves.file(&saves.current(), SaveFile::History).unwrap();
+    let piece = song();
+    let mut p = Performance::new(&piece);
+    p.advance(
+        &piece,
+        Speed::FULL,
+        PlayMode::Play,
+        Seconds(0.),
+        Seconds(5.),
+    );
+    let mut db = History::open(&path).unwrap();
+    db.record(&Take::capture(&piece, &p, PlayMode::Play, Speed::FULL, 0).unwrap())
+        .unwrap();
+    drop(db);
+    let mut h = Harness::with(piece, PlayMode::Play, Player::Human, saves);
+    h.tap(KeyCode::Space);
+    h.click(Control::Inspect);
+    let limit = std::time::Instant::now() + Duration::from_secs(4);
+    while !h.ui_texts().iter().any(|s| s.contains("History 0%")) {
+        assert!(std::time::Instant::now() < limit, "history did not load");
+        h.frames(1);
+    }
+    h.tap(KeyCode::ArrowDown);
+    assert!(h.ui_texts().iter().any(|s| s.contains("No history")));
+    h.tap(KeyCode::ArrowUp);
+    assert!(h.ui_texts().iter().any(|s| s.contains("History 0%")));
+}
+
+#[test]
+fn timeline_button_labels_dispatch_their_action() {
+    use keybard::app::timeline::Action;
+    let mut h = inspecting();
+    let mut query = h.world().query::<(&Action, &Children)>();
+    let target = query
+        .iter(h.app.world())
+        .find(|(a, _)| **a == Action::ZoomIn)
+        .unwrap()
+        .1[0];
+    let (pointer, hit) = Harness::pointer();
+    h.world().trigger(PointerClick {
+        entity: target,
+        pointer,
+        button: PointerButton::Primary,
+        hit,
+        duration: Duration::from_millis(50),
+        count: 1,
+    });
+    h.frames(1);
+    assert!(h.ui_texts().iter().any(|s| s.contains("2×")));
+}

@@ -268,3 +268,25 @@ fn a_silent_room_stays_silent() {
     let quiet: Vec<f32> = Room::new(std::iter::repeat_n(0.0, 4800)).collect();
     assert!(quiet.iter().all(|s| *s == 0.0));
 }
+
+#[test]
+fn open_strings_resonate_selectively_and_stop_when_damped() {
+    use keybard::synth::{OpenStrings, Sympathetic};
+    let ring = |note: u8, damp: bool| {
+        let strings = OpenStrings::default();
+        strings.set([key(note)], false);
+        let drive = (0..9600)
+            .map(|i| (std::f32::consts::TAU * 440. * i as f32 / SAMPLE_RATE as f32).sin() * 0.25);
+        let mut sound =
+            Sympathetic::new(drive.chain(std::iter::repeat_n(0., 9600)), strings.clone());
+        sound.by_ref().take(9600).for_each(drop);
+        if damp {
+            strings.set([], false);
+        }
+        rms(&sound.skip(4800).collect::<Vec<_>>())
+    };
+    let tuned = ring(69, false);
+    assert!(tuned > 0.0001);
+    assert!(tuned > 10. * ring(70, false));
+    assert!(tuned > 100. * ring(69, true));
+}
