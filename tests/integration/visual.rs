@@ -61,7 +61,16 @@ fn visual_gpu_regression() {
         ("scale", &["--song", "scale"][..]),
         (
             "reading",
-            &["--exercise", "reading", "--tonic", "Bb", "--seed", "29"][..],
+            &[
+                "--exercise",
+                "reading",
+                "--level",
+                "standard",
+                "--tonic",
+                "Bb",
+                "--seed",
+                "29",
+            ][..],
         ),
     ] {
         let dir = tempfile::tempdir().unwrap();

@@ -219,6 +219,12 @@ pub(super) fn switch(
         transport.speed = prefs.speed;
         transport.wait = prefs.wait;
     }
+    // A solo study can otherwise inherit a hand with no playable notes.
+    if matches!(playlist.entries[index], SongSource::Study(_))
+        && !next.notes().iter().any(|n| hands.includes(n.hand))
+    {
+        hands = crate::performance::Hands::Both;
+    }
     judge.0 = Performance::new(&next);
     judge.0.set_hands(hands);
     let fresh = Transport::new(transport.run, transport.wait, next.tempo);

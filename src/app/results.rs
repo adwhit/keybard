@@ -21,7 +21,10 @@ use super::falling::View;
 use super::practice::Practice;
 use super::section::LOOP_BARS;
 use super::songs::SongScoped;
+use super::songs::{Playlist, SongSource};
 use crate::challenge::{Challenge, HISTORY, Status};
+use crate::exercise::Level;
+use crate::performance::{PlayMode, Speed};
 
 /// Where personal bests live.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +61,7 @@ pub struct LastResult {
     pub pitches: Vec<crate::performance::PitchRow>,
     pub new_achievements: Vec<Achievement>,
     pub challenge: ChallengeOutcome,
+    pub next_level: Option<Level>,
 }
 
 /// How a finished run went against the challenge being played.
@@ -205,6 +209,12 @@ fn record_finish(
     attempt: Res<Attempt>,
     mut challenges: ResMut<Challenges>,
     history: super::history::Recorder,
+    (player, playlist, profile, mut collection): (
+        Res<super::Player>,
+        Res<Playlist>,
+        Res<super::players::Profile>,
+        ResMut<crate::saves::Collection>,
+    ),
     mut was_finished: Local<bool>,
 ) {
     let finished = transport.state == PlayState::Finished;
@@ -275,7 +285,26 @@ fn record_finish(
         }
         let bars = judge.0.bar_accuracy(&song.0);
         let weakest = weakest_section(&bars, usize::from(LOOP_BARS)).map(|i| i as u32 + 1);
+        let next_level = if eligible
+            && (score.hits() > 0 || score.wrong > 0)
+            && *player == super::Player::Human
+            && transport.mode() == PlayMode::Play
+            && transport.speed == Speed::FULL
+            && let Some(SongSource::Study(study)) = playlist.entries().get(playlist.current())
+            && song
+                .0
+                .notes()
+                .iter()
+                .all(|n| judge.0.hands().includes(n.hand))
+        {
+            let level = collection.record_study(*study, &score, Level::starting(&bests.records));
+            collection.save(&profile.saves, &profile.player);
+            Some(level)
+        } else {
+            None
+        };
         commands.insert_resource(LastResult {
+            next_level,
             score,
             submission,
             bars,
@@ -598,6 +627,16 @@ fn spawn_results(
         card,
         text(full_combo, 18.0, palette::timing(Timing::Perfect)),
     );
+    if let Some(level) = result.next_level {
+        detail(
+            card,
+            text(
+                format!("Next exercise · {} · {} bpm", level.label(), level.bpm()),
+                14.,
+                palette::ACCENT,
+            ),
+        );
+    }
     match result.challenge {
         ChallengeOutcome::NotMet => detail(
             card,

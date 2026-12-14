@@ -95,6 +95,7 @@ fn scale_and_generated_material_keep_their_declared_key() {
         let study = Study {
             kind: Exercise::Scale,
             tonic: PitchClass::from_semitone(root),
+            level: keybard::exercise::Level::Standard,
             seed: 0,
         };
         let song = study.load().unwrap();

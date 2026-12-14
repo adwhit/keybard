@@ -198,7 +198,7 @@ fn spawn_screen(mut commands: Commands) {
                 super::fonts::title(60.0),
                 TextColor(palette::ACCENT),
             ),
-            label_text("Pick a song, then play it or listen to it.", 16.0),
+            browser::picker::toolbar(),
             (
                 Node {
                     flex_direction: FlexDirection::Row,

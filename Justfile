@@ -110,7 +110,7 @@ history-schema:
 bench-song:
     cargo test large_song_clock -- --ignored --nocapture
 
-# Play a generated study, e.g. just exercise reading --seed 29 --tonic Bb
+# Play a generated study, e.g. just exercise independence --seed 29 --tonic Bb
 exercise KIND *ARGS:
     cargo run --release -- --exercise {{quote(KIND)}} {{ARGS}}
 

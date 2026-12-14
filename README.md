@@ -533,19 +533,60 @@ answer or `q` to finish. Results stay in the terminal.
 
 ### Generated studies
 
-Run `just exercise scale --tonic G` to practise a G major scale, or
-`just exercise reading --tonic Bb --seed 29` for eight bars of sight-reading.
-The seed defaults to 1. Reusing it in another key keeps the same melody
-and rhythms. The reading exercise starts with falling bars hidden (F6).
-The tonic accepts a letter A–G with an optional sharp or flat.
+Click **Exercises** on the start screen or press **Backslash**. Choose
+a study with **← / →**, change its key with **↑ / ↓**, and use **Space**
+for the next variation or **Backspace** for the previous one. **Enter**
+adds the chosen exercise to the shared song library and selects it.
+**Esc** cancels. Play, Listen, Wait, hand selection, speed, looping and
+F6 sight-reading work as they do for songs.
 
-Other choices are `arpeggio` (two octaves), `triads` (all seven scale degrees),
-`inversions` (root position up through the octave and back), `progression`
-(I–vi–IV–V–I), `voicings` (the same progression with a left-hand bass)
-and `rhythm` (one pitch with syncopation and dotted beats). Use Page Up
-and Page Down to switch studies in the same key. Only voicings uses both
-hands. Try `--mode wait` to work out the notes or `--mode listen` to hear
-them first.
+**Auto** recommends a level for each player and exercise. New players
+start on Easy (60 BPM). A B or better in Play on built-in songs can start
+you at Standard (80 BPM) or Hard (96 BPM). The starting thresholds are
+difficulty 3 and 5 respectively, with one-hand results counting one
+difficulty lower. Once you start practising a particular exercise at its
+recommended level, its results determine the next recommendation across
+all keys and seeds.
+
+Finish two consecutive qualifying runs at 90% or above to move up a
+level, or below 70% to move down. The measure is timing accuracy adjusted
+for wrong presses. Only complete human Play runs at 100% speed on the
+recommended level count. Play every written hand. Wait, Listen, drills,
+seeks, unattended runs and partial takes leave your progress alone.
+
+The results card shows the next recommendation. Reopen **Exercises** to
+use it. Existing library scores keep their original notes and tempo.
+Use **Easier** and **Harder** (`[` and `]`) to override the suggestion,
+or **Auto** (Home) to return to it. The command line accepts
+`--level easy`, `--level standard` or `--level hard`.
+
+The following exercises generate eight bars in 4/4. Their levels also
+change the rhythms, pitch range or number of notes.
+
+| Exercise | What to practise |
+| --- | --- |
+| `intervals` | Play shuffled intervals up to a fifth on Easy or an octave on Standard and Hard. |
+| `syncopation` | Count rests and hold offbeat notes across the beat. |
+| `contrary-motion` | Move the hands apart and together by step, returning to the tonic. |
+| `independence` | Keep steady left-hand whole, half or quarter notes under a varied right-hand rhythm. |
+| `alberti` | Play a melody above a low–high–middle–high broken chord pattern. |
+| `reading` | Follow a moving melody with changing rhythms. The CLI opens this study in sight-reading mode. |
+
+The same level and variation number (seed) reproduce the music. Reuse it in another
+key to transpose the exercise. The default is 1. The tonic accepts a letter
+A–G with an optional sharp or flat.
+
+```sh
+just exercise independence --tonic G --seed 4 --mode wait
+just exercise alberti --tonic Bb --seed 29 --mode listen
+just exercise reading --tonic F --seed 7 --level standard
+```
+
+The picker also includes fixed studies for `scale`, `arpeggio` (two octaves),
+`triads` (all seven scale degrees), `inversions`, `progression` (I–vi–IV–V–I),
+`voicings` (the progression with a left-hand bass) and `rhythm` (one pitch).
+When launched with `just exercise`, Page Up and Page Down step through the
+studies in the same key.
 
 ### Sight-reading
 

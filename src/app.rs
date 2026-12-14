@@ -143,7 +143,7 @@ pub enum Logging {
 }
 
 /// Who presses the keys in Wait and Play modes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Player {
     Human,
     /// The built-in autopilot plays (with slight timing jitter).
@@ -292,6 +292,7 @@ pub fn build(options: Options) -> App {
         .insert_resource(Judge(performance))
         .insert_resource(transport)
         .insert_resource(section)
+        .insert_resource(options.player)
         .insert_resource(options.playlist)
         .insert_resource(if settings.sight_reading {
             falling::View::SightReading

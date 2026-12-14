@@ -7,7 +7,7 @@ use keybard::app::menu::Screen;
 use keybard::app::songs::{Playlist, SongSource};
 use keybard::app::{self, Backend, Logging, MidiInput, Options, Player, SnapshotPlan};
 use keybard::builtin::BuiltinSong;
-use keybard::exercise::{Exercise, Study};
+use keybard::exercise::{Exercise, Level, Study};
 use keybard::midi_port::{self, PortChoice};
 use keybard::music::PitchClass;
 use keybard::performance::{Hands, PlayMode, Run};
@@ -86,13 +86,16 @@ struct Cli {
     /// Play a generated study. Page Up/Down also steps through the other studies.
     #[arg(long,value_enum, conflicts_with_all=["midi","song"])]
     exercise: Option<Exercise>,
+    /// Fix the exercise level. By default use this player's recommended level.
+    #[arg(long, value_enum, requires = "exercise")]
+    level: Option<Level>,
     /// Transpose studies to this tonic (C, F#, Bb, etc.).
     #[arg(long,requires="exercise", value_parser=parse_tonic)]
     tonic: Option<PitchClass>,
     /// Hear intervals or echo four-note phrases in the terminal.
     #[arg(long,value_enum,conflicts_with_all=["midi","song","exercise","headless","render_wav","snapshot","calibrate","autopilot","history"])]
     ear: Option<keybard::ear::Ear>,
-    /// Generate a reproducible sight-reading score or ear quiz.
+    /// Generate a reproducible exercise variation or ear quiz.
     #[arg(long)]
     seed: Option<u32>,
     /// Start straight into a run: play, listen, or play with Wait on (Tab
@@ -299,8 +302,10 @@ fn main() -> ExitCode {
             }
         };
     }
-    if cli.seed.is_some() && cli.exercise != Some(Exercise::Reading) {
-        eprintln!("keybard: use --seed with --exercise reading or --ear");
+    if cli.seed.is_some() && !cli.exercise.is_some_and(Exercise::varies) {
+        eprintln!(
+            "keybard: use --seed with reading, intervals, syncopation, contrary-motion, independence, alberti or --ear"
+        );
         return ExitCode::FAILURE;
     }
     let transient = cli.headless || cli.snapshot.is_some();
@@ -337,11 +342,28 @@ fn main() -> ExitCode {
     // The player's saved settings, with anything given here taking over.
     let mut saved = saves.load_settings(&saves.current());
     let builtin = cli.song.unwrap_or(BuiltinSong::OdeToJoy);
+    let collection = keybard::saves::Collection::load(&saves, &saves.current());
+    let starting = if cli.exercise.is_some() && cli.level.is_none() {
+        let records = saves
+            .file(&saves.current(), keybard::saves::SaveFile::Bests)
+            .and_then(|p| keybard::records::Records::load(&p).ok())
+            .unwrap_or_default();
+        Level::starting(&records)
+    } else {
+        Level::Easy
+    };
     let study = |kind| {
         SongSource::Study(Study {
             kind,
+            level: cli
+                .level
+                .unwrap_or_else(|| collection.study_level(kind, starting)),
             tonic: cli.tonic.unwrap_or(PitchClass::C),
-            seed: cli.seed.unwrap_or(1),
+            seed: if kind.varies() {
+                cli.seed.unwrap_or(1)
+            } else {
+                1
+            },
         })
     };
     let mut entries = Vec::new();
@@ -410,7 +432,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    keybard::saves::Collection::load(&saves, &saves.current()).apply(song.id(), &mut saved);
+    collection.apply(song.id(), &mut saved);
     // --mode picks the first run; play or wait also sets the Wait toggle.
     let (run, wait) = match cli.mode.map(PlayMode::from) {
         Some(PlayMode::Listen) => (Run::Listen, saved.wait),

@@ -6,8 +6,10 @@ use bevy::prelude::Resource;
 use tracing::warn;
 
 use super::{PlayerName, SaveFile, Saves, Settings, write_atomic};
+use crate::exercise::{Exercise, Level, Progress, Study, Trend};
 use crate::performance::{Hands, Speed, Wait};
 use crate::song::SongId;
+use clap::ValueEnum;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Preferences {
@@ -18,12 +20,35 @@ pub struct Preferences {
 
 #[derive(Resource, Default, Debug, PartialEq)]
 pub struct Collection {
+    studies: BTreeMap<Exercise, Progress>,
     pub favourites: BTreeSet<SongId>,
     pub recent: Vec<SongId>,
     pub preferences: BTreeMap<SongId, Preferences>,
 }
 
 impl Collection {
+    pub fn study_level(&self, kind: Exercise, starting: Level) -> Level {
+        self.studies.get(&kind).map_or(starting, |p| p.level)
+    }
+
+    pub fn record_study(
+        &mut self,
+        study: Study,
+        score: &crate::performance::Score,
+        starting: Level,
+    ) -> Level {
+        let level = self.study_level(study.kind, starting);
+        if study.level != level || score.judged() == 0 {
+            return level;
+        }
+        let progress = self.studies.entry(study.kind).or_insert(Progress {
+            level,
+            trend: Trend::Steady,
+        });
+        progress.observe(score);
+        progress.level
+    }
+
     pub fn visit(&mut self, id: SongId) {
         self.recent.retain(|item| *item != id);
         self.recent.insert(0, id);
@@ -48,6 +73,16 @@ impl Collection {
         };
         for line in text.lines() {
             let fields = line.split('\t').collect::<Vec<_>>();
+            if let ["exercise", kind, level, trend] = fields.as_slice() {
+                if let (Ok(kind), Ok(level), Ok(trend)) = (
+                    Exercise::from_str(kind, false),
+                    Level::from_str(level, false),
+                    Trend::from_str(trend, false),
+                ) {
+                    result.studies.insert(kind, Progress { level, trend });
+                }
+                continue;
+            }
             let Some(id) = fields.get(1).and_then(|text| text.parse::<SongId>().ok()) else {
                 continue;
             };
@@ -85,6 +120,18 @@ impl Collection {
             return;
         };
         let mut text = String::new();
+        for (kind, p) in &self.studies {
+            let kind = kind.to_possible_value().expect("exercise variant");
+            let trend = p.trend.to_possible_value().expect("trend variant");
+            writeln!(
+                text,
+                "exercise\t{}\t{}\t{}",
+                kind.get_name(),
+                p.level.label(),
+                trend.get_name()
+            )
+            .unwrap();
+        }
         for id in &self.favourites {
             writeln!(text, "favourite\t{id}").unwrap();
         }

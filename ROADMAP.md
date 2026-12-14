@@ -39,6 +39,8 @@ or an external decision. Only mark work complete when verified.
 - [x] Add transition drills, graduated hands and expanding practice sections. Keep the speed fixed until both hands or the entire passage are in play.
 - [x] Schedule daily Inspect lessons from complete bars per speed, mode, hands and player. Refresh streaks and lessons across local midnight.
 - [x] Add transposable triads, progressions, inversions, voicings, scales, arpeggios, rhythm and generated sight-reading. Use the declared key for all studies and the built-in C scale.
+- [x] Recommend exercise levels per player from song grades and completed exercise runs. Keep the tempo and notes of saved studies fixed.
+- [x] Generate repeatable interval, syncopation, contrary motion, hand independence and Alberti bass exercises. Pick the key and variation on the start screen and save studies to the library.
 - [x] Add interval recognition and play-by-ear terminal quizzes. Verify question generation, grading and audio rendering in software. Live MIDI echo remains part of hardware validation.
 
 ## Engineering

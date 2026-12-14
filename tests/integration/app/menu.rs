@@ -637,3 +637,181 @@ fn estimated_difficulty_distinguishes_a_single_note_from_a_two_hand_piece() {
     assert_eq!(Difficulty::estimate(&one).get(), 1);
     assert!(Difficulty::estimate(&BuiltinSong::FurElise.load().unwrap()).get() >= 4);
 }
+
+#[test]
+fn exercise_picker_previews_cancels_and_adds_the_selected_variation() {
+    use keybard::exercise::{Exercise, Study};
+    use keybard::music::PitchClass;
+    let mut h = on_start_screen();
+    h.tap(KeyCode::Backslash);
+    h.tap(KeyCode::ArrowRight);
+    h.tap(KeyCode::Escape);
+    assert_eq!(screen(&mut h), Screen::Menu);
+    assert_eq!(
+        h.world().resource::<Playlist>().entries().len(),
+        SONGS.len()
+    );
+    h.tap(KeyCode::Backslash);
+    h.tap(KeyCode::ArrowUp);
+    h.tap(KeyCode::Space);
+    h.tap(KeyCode::Enter);
+    let target = Study {
+        kind: Exercise::Independence,
+        tonic: PitchClass::CSharp,
+        level: keybard::exercise::Level::Easy,
+        seed: 2,
+    };
+    assert_eq!(h.world().resource::<ActiveSong>().0, target.load().unwrap());
+    assert_eq!(screen(&mut h), Screen::Menu);
+    assert_eq!(h.world().resource::<Playlist>().current(), SONGS.len());
+    h.tap(KeyCode::Backslash);
+    h.tap(KeyCode::Enter);
+    assert_eq!(
+        h.world().resource::<Playlist>().entries().len(),
+        SONGS.len() + 1
+    );
+    h.tap(KeyCode::Enter);
+    assert_eq!(screen(&mut h), Screen::Song);
+}
+
+#[test]
+fn switching_to_a_right_hand_exercise_does_not_leave_the_player_with_no_notes() {
+    use keybard::exercise::Exercise;
+    use keybard::performance::Hands;
+    let mut h = on_start_screen();
+    h.world().resource_mut::<Judge>().0.set_hands(Hands::Left);
+    h.tap(KeyCode::IntlBackslash);
+    for _ in 0..3 {
+        h.tap(KeyCode::ArrowLeft);
+    }
+    h.tap(KeyCode::ArrowDown);
+    h.tap(KeyCode::Enter);
+    let playlist = h.world().resource::<Playlist>();
+    let SongSource::Study(study) = playlist.entries()[playlist.current()] else {
+        panic!("expected generated study")
+    };
+    assert_eq!(study.kind, Exercise::Intervals);
+    assert_eq!(study.tonic, keybard::music::PitchClass::B);
+    assert!(
+        h.world()
+            .resource::<Judge>()
+            .0
+            .hands()
+            .includes(Hand::Right)
+    );
+}
+
+#[test]
+fn clicking_exercise_controls_builds_a_new_alberti_study() {
+    let mut h = on_start_screen();
+    let mut press = |label: &str| {
+        let target = h
+            .world()
+            .query::<(Entity, &Text)>()
+            .iter(h.app.world())
+            .find(|(_, text)| text.0 == label)
+            .unwrap()
+            .0;
+        let (pointer, hit) = Harness::pointer();
+        h.world().trigger(PointerClick {
+            entity: target,
+            pointer,
+            button: PointerButton::Primary,
+            hit,
+            duration: Duration::from_millis(50),
+            count: 1,
+        });
+        h.frames(1);
+    };
+    for label in [
+        "Exercises",
+        "Next exercise",
+        "Key −",
+        "New variation",
+        "Add to library",
+    ] {
+        press(label);
+    }
+    assert_eq!(
+        h.world().resource::<ActiveSong>().0.title,
+        "B major · Alberti bass #2 · easy"
+    );
+    assert_eq!(screen(&mut h), Screen::Menu);
+}
+
+#[test]
+fn playing_two_clean_studies_suggests_the_next_level_without_editing_the_original() {
+    use keybard::exercise::Level;
+    let mut h = on_start_screen();
+    h.app
+        .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            250,
+        )));
+    for key in [
+        KeyCode::Backslash,
+        KeyCode::ArrowRight,
+        KeyCode::ArrowRight,
+        KeyCode::Enter,
+    ] {
+        h.tap(key);
+    }
+    let easy = h.world().resource::<ActiveSong>().0.clone();
+    assert_eq!(easy.tempo.seconds_per_beat, Seconds(1.));
+    h.tap(KeyCode::Enter);
+    for next in [Level::Easy, Level::Standard] {
+        for note in easy.notes() {
+            h.run_until(note.start.0 - 0.001);
+            h.midi(note.pitch.value(), KeyEdge::Down);
+            h.midi(note.pitch.value(), KeyEdge::Up);
+        }
+        h.run_until(easy.duration().0 + 1.1);
+        h.frames(4);
+        let result = h.world().resource::<LastResult>();
+        assert_eq!(result.score.accuracy(), Some(1.));
+        assert_eq!(result.next_level, Some(next));
+        if next == Level::Easy {
+            h.tap(KeyCode::Space);
+        }
+    }
+    assert_eq!(h.world().resource::<ActiveSong>().0.id(), easy.id());
+    h.tap(KeyCode::Escape);
+    h.tap(KeyCode::Backslash);
+    assert!(h.ui_texts().iter().any(|t| t.contains("Auto standard")));
+    h.tap(KeyCode::Enter);
+    assert_eq!(
+        h.world().resource::<ActiveSong>().0.tempo.seconds_per_beat,
+        Seconds(0.75)
+    );
+    h.tap(KeyCode::Backslash);
+    h.tap(KeyCode::BracketRight);
+    assert!(h.ui_texts().iter().any(|t| t.contains("Manual hard")));
+    h.tap(KeyCode::Home);
+    assert!(h.ui_texts().iter().any(|t| t.contains("Auto standard")));
+}
+
+#[test]
+fn practice_and_autopilot_do_not_train_the_exercise_recommendation() {
+    for (player, speed, hands) in [
+        (Player::Autopilot, Speed::FULL, Hands::Both),
+        (Player::Human, Speed::MIN, Hands::Both),
+        (Player::Human, Speed::FULL, Hands::Right),
+    ] {
+        let mut h = on_start_screen();
+        h.app
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                250,
+            )));
+        h.tap(KeyCode::Backslash);
+        h.tap(KeyCode::Enter);
+        h.app.insert_resource(player);
+        h.world().resource_mut::<Judge>().0.set_hands(hands);
+        h.world().resource_mut::<Transport>().speed = speed;
+        h.tap(KeyCode::Enter);
+        h.run_until(0.);
+        h.midi(60, KeyEdge::Down);
+        h.midi(60, KeyEdge::Up);
+        h.run_until(33.5);
+        h.frames(4);
+        assert_eq!(h.world().resource::<LastResult>().next_level, None);
+    }
+}

@@ -1,15 +1,30 @@
-//! Local references to score files shared by players on this installation.
+//! Generated studies and local references to score files shared by players on this installation.
 //! Keep unavailable entries on disk so reconnecting a drive restores them.
-use super::{Playlist, SongSource};
+use super::{Playlist, SongSource, SongSummary, Titles};
+use crate::exercise::{Exercise, Level, Study};
 use crate::midi_file::{Import, Percussion};
+use crate::music::PitchClass;
 use crate::saves::{Saves, write_atomic};
 use crate::song::{Song, SongId};
+use clap::ValueEnum;
 use std::{fs, io, path::PathBuf};
 use tracing::warn;
 
 fn decode(line: &str) -> Option<SongSource> {
     let mut fields = line.split('\t');
     let percussion = match fields.next()? {
+        "study" => {
+            let kind = Exercise::from_str(fields.next()?, false).ok()?;
+            let tonic = fields.next()?.parse::<u8>().ok()?;
+            let seed = fields.next()?.parse().ok()?;
+            let level = Level::from_str(fields.next()?, false).ok()?;
+            return (tonic < 12 && fields.next().is_none()).then_some(SongSource::Study(Study {
+                kind,
+                tonic: PitchClass::from_semitone(tonic),
+                seed,
+                level,
+            }));
+        }
         "include" => Percussion::Include,
         "exclude" => Percussion::Exclude,
         _ => return None,
@@ -31,6 +46,16 @@ fn decode(line: &str) -> Option<SongSource> {
 }
 
 fn encode(source: &SongSource) -> Option<String> {
+    if let SongSource::Study(study) = source {
+        let kind = study.kind.to_possible_value()?;
+        return Some(format!(
+            "study\t{}\t{}\t{}\t{}",
+            kind.get_name(),
+            study.tonic.semitone(),
+            study.seed,
+            study.level.label()
+        ));
+    }
     let SongSource::File(path, options) = source else {
         return None;
     };
@@ -49,6 +74,43 @@ fn encode(source: &SongSource) -> Option<String> {
 
 impl Playlist {
     pub fn remember_files(&self, saves: &Saves) -> io::Result<()> {
+        // A CLI exercise launch also includes other studies for paging.
+        // Only keep the requested study in the permanent library.
+        let sources = self.entries.iter().enumerate().filter_map(|(i, s)| {
+            (!matches!(s, SongSource::Study(_)) || i == self.current).then_some(s)
+        });
+        Self::remember(saves, sources)
+    }
+
+    pub(crate) fn add_study(
+        &mut self,
+        study: Study,
+        titles: &mut Titles,
+        saves: &Saves,
+    ) -> Result<usize, crate::Error> {
+        let source = SongSource::Study(study);
+        let index = if let Some(i) = self.entries.iter().position(|s| *s == source) {
+            i
+        } else {
+            let song = study.load()?;
+            titles.0.push(SongSummary {
+                estimate: None,
+                id: Some(song.id()),
+                title: song.title,
+            });
+            self.entries.push(source.clone());
+            self.entries.len() - 1
+        };
+        if let Err(error) = Self::remember(saves, [&source]) {
+            warn!(%error,"could not save generated exercise");
+        }
+        Ok(index)
+    }
+
+    fn remember<'a>(
+        saves: &Saves,
+        sources: impl IntoIterator<Item = &'a SongSource>,
+    ) -> io::Result<()> {
         let Some(path) = saves.library_path() else {
             return Ok(());
         };
@@ -62,7 +124,7 @@ impl Playlist {
             .map(str::to_owned)
             .collect::<std::collections::HashSet<_>>();
         let before = text.len();
-        for line in self.entries.iter().filter_map(encode) {
+        for line in sources.into_iter().filter_map(encode) {
             if known.insert(line.clone()) {
                 if !text.is_empty() && !text.ends_with('\n') {
                     text.push('\n');
@@ -88,7 +150,9 @@ impl Playlist {
             if self.entries.contains(&source) {
                 continue;
             }
-            if let SongSource::File(path, _) = &source
+            if matches!(source, SongSource::Study(_)) {
+                self.entries.push(source);
+            } else if let SongSource::File(path, _) = &source
                 && path.is_file()
             {
                 match source.load() {
