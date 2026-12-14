@@ -7,7 +7,10 @@ use crate::synth::SAMPLE_RATE;
 use bevy::prelude::Resource;
 use keybard_clock::OutputOffset;
 use rodio::buffer::SamplesBuffer;
-use rodio::cpal::{self, traits::HostTrait};
+use rodio::cpal::{
+    self,
+    traits::{DeviceTrait, HostTrait},
+};
 use rodio::{ChannelCount, SampleRate};
 use thiserror::Error;
 
@@ -38,6 +41,30 @@ impl MidiOffset {
         taps: impl IntoIterator<Item = i32>,
         output: OutputOffset,
     ) -> Result<Self, CalibrationError> {
+        TapReport::measure(taps).offset(output)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct TapReport {
+    pub median_ms: Option<i32>,
+    pub mad_ms: Option<i32>,
+    pub recorded: usize,
+    pub duplicates: usize,
+    pub outliers: usize,
+}
+
+fn median(values: &mut [i32]) -> Option<i32> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_unstable();
+    Some((values[values.len() / 2] + values[(values.len() - 1) / 2]) / 2)
+}
+
+impl TapReport {
+    pub fn measure(taps: impl IntoIterator<Item = i32>) -> Self {
+        let mut duplicates = 0;
         let mut beats = [None; TAPS as usize];
         for t in taps {
             if !(0..(WARMUP + TAPS + 1) * PERIOD_MS).contains(&t) {
@@ -45,26 +72,39 @@ impl MidiOffset {
             }
             let beat = (t + PERIOD_MS / 2) / PERIOD_MS;
             if let Some(slot) = beats.get_mut((beat - WARMUP) as usize) {
-                slot.get_or_insert(t - beat * PERIOD_MS);
+                if slot.is_some() {
+                    duplicates += 1;
+                } else {
+                    *slot = Some(t - beat * PERIOD_MS);
+                }
             }
         }
         let mut offsets: Vec<_> = beats.into_iter().flatten().collect();
-        if offsets.len() < 10 {
+        let median_ms = median(&mut offsets);
+        let mut deviations = offsets
+            .iter()
+            .map(|t| (t - median_ms.unwrap_or_default()).abs())
+            .collect::<Vec<_>>();
+        Self {
+            median_ms,
+            mad_ms: median(&mut deviations),
+            recorded: offsets.len(),
+            duplicates,
+            outliers: deviations.iter().filter(|&&d| d > 50).count(),
+        }
+    }
+
+    pub fn offset(&self, output: OutputOffset) -> Result<MidiOffset, CalibrationError> {
+        if self.recorded < 10 {
             return Err(CalibrationError::TooFew);
         }
-        offsets.sort_unstable();
-        let mid = offsets.len() / 2;
-        let median = (offsets[mid] + offsets[(offsets.len() - 1) / 2]) / 2;
-        if offsets
-            .iter()
-            .filter(|t| (**t - median).abs() <= 50)
-            .count()
-            * 4
-            < offsets.len() * 3
-        {
+        if self.outliers * 4 > self.recorded {
             return Err(CalibrationError::Uneven);
         }
-        Self::new(median as i16 - output.milliseconds()).ok_or(CalibrationError::Range)
+        MidiOffset::new(
+            self.median_ms.ok_or(CalibrationError::TooFew)? as i16 - output.milliseconds(),
+        )
+        .ok_or(CalibrationError::Range)
     }
 }
 
@@ -72,6 +112,8 @@ impl MidiOffset {
 pub enum CalibrationError {
     #[error("No matching MIDI keyboard. Check --list-midi-ports.")]
     Keyboard,
+    #[error("Could not save calibration: {0}")]
+    Save(#[from] std::io::Error),
     #[error("Unable to open the default audio device.")]
     Audio,
     #[error("Too few taps. Play a separate note with at least ten of the sixteen clicks.")]
@@ -106,7 +148,11 @@ fn clicks() -> SamplesBuffer {
     )
 }
 
-pub fn run(choice: &PortChoice, output: OutputOffset) -> Result<MidiOffset, CalibrationError> {
+pub fn run(
+    saves: &crate::saves::Saves,
+    choice: &PortChoice,
+    output: OutputOffset,
+) -> Result<MidiOffset, CalibrationError> {
     let input =
         midir::MidiInput::new("keybard-calibration").map_err(|_| CalibrationError::Keyboard)?;
     let ports = input.ports();
@@ -118,6 +164,7 @@ pub fn run(choice: &PortChoice, output: OutputOffset) -> Result<MidiOffset, Cali
     let device = cpal::default_host()
         .default_output_device()
         .ok_or(CalibrationError::Audio)?;
+    let device_id = device.id().ok();
     let sink = super::audio::open_output(device).map_err(|_| CalibrationError::Audio)?;
     let (tx, rx) = crossbeam_channel::bounded(128);
     let connection = input
@@ -142,10 +189,57 @@ pub fn run(choice: &PortChoice, output: OutputOffset) -> Result<MidiOffset, Cali
     sink.mixer().add(track);
     std::thread::sleep(Duration::from_millis(((WARMUP + TAPS) * PERIOD_MS) as u64));
     connection.close();
-    MidiOffset::estimate_with_output(
+    let report = TapReport::measure(
         rx.try_iter()
             .filter_map(|at| at.checked_duration_since(start))
             .map(|d| d.as_millis() as i32),
-        output,
-    )
+    );
+    let result = report.offset(output);
+    let show = |v: Option<i32>| v.map_or_else(|| "—".to_string(), |n| format!("{n} ms"));
+    println!(
+        "Median {} · median absolute deviation {} · {} missing · {} duplicate · {} outlier · {}",
+        show(report.median_ms),
+        show(report.mad_ms),
+        TAPS as usize - report.recorded,
+        report.duplicates,
+        report.outliers,
+        if result.is_ok() {
+            "reliable"
+        } else {
+            "unreliable"
+        }
+    );
+    let offset = result?;
+    if let Some(id) = device_id
+        && !names[index].is_empty()
+        && saves.store_offsets(&names[index], &id.to_string(), offset, output)?
+    {
+        println!("Saved for this keyboard and audio output.");
+    } else {
+        println!("No persistent route available. Use the flags below.");
+    }
+    Ok(offset)
+}
+
+#[derive(Resource)]
+pub struct Routes {
+    pub saves: crate::saves::Saves,
+    pub midi: Option<MidiOffset>,
+    pub output: Option<OutputOffset>,
+}
+
+impl Routes {
+    pub fn resolve(&self, pair: Option<(&str, &str)>) -> (MidiOffset, OutputOffset) {
+        let saved = pair.and_then(|(name, id)| self.saves.offsets(name, id));
+        let output = self.output.or(saved.map(|(_, o)| o)).unwrap_or_default();
+        let midi = self
+            .midi
+            .or_else(|| {
+                saved.and_then(|(m, o)| {
+                    MidiOffset::new(m.milliseconds() + o.milliseconds() - output.milliseconds())
+                })
+            })
+            .unwrap_or_default();
+        (midi, output)
+    }
 }

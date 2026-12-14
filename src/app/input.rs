@@ -264,11 +264,13 @@ fn midi_status(rx: Res<MidiStatusReceiver>, mut status: ResMut<MidiStatus>) {
 
 fn midi_keyboard(
     rx: Res<MidiReceiver>,
-    time: Res<Time>,
+    mut age: ResMut<super::diagnostics::MidiAge>,
+    frame: Option<Res<super::frame_pacing::FrameStart>>,
+    time: Res<Time<Real>>,
     mut out: MessageWriter<NoteInput>,
     mut pedals: MessageWriter<PedalChange>,
 ) {
-    let now = Instant::now();
+    let now = frame.and_then(|f| f.at).unwrap_or_else(Instant::now);
     let mut after_notes = 0;
     for event in rx.0.try_iter() {
         match event {
@@ -276,6 +278,7 @@ fn midi_keyboard(
                 pedals.write(PedalChange { pedal, after_notes });
             }
             MidiEvent::Key(key) => {
+                age.0 = Some(Instant::now().saturating_duration_since(key.at));
                 out.write(NoteInput {
                     frame_offset: time
                         .delta()

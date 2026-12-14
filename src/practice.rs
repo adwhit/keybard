@@ -74,13 +74,12 @@ impl LoopRegion {
 
 /// Drilling a weak section from the results card starts this slow.
 pub const DRILL_START_SPEED: f32 = 0.7;
-const TRAINER_STEP: f32 = 0.05;
 
 /// The speed for the next pass of a loop: a clean pass earns a step up,
 /// through full tempo and on to the fastest speed; anything else holds.
 pub fn trainer_speed(current: f32, clean: bool) -> f32 {
     if clean {
-        (current + TRAINER_STEP).min(Speed::MAX.get())
+        Speed::new(current).nudge(1.).get()
     } else {
         current
     }

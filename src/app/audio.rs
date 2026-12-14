@@ -96,6 +96,7 @@ struct Output {
     piano: Mixer,
     clock: Arc<AtomicU64>,
     planner: Planner,
+    metrics: Arc<keybard_clock::AttackStats>,
     score_pool: synth::VoicePool<64>,
     live_pool: synth::VoicePool<64>,
     live: LiveKeys,
@@ -120,6 +121,7 @@ impl Output {
             piano,
             clock,
             planner: Planner::default(),
+            metrics: default(),
             score_pool: Default::default(),
             live_pool: Default::default(),
             live: LiveKeys::default(),
@@ -177,6 +179,10 @@ pub(super) fn open_output(device: Device) -> Result<MixerDeviceSink, DeviceSinkE
 pub fn plugin(app: &mut App) {
     app.init_resource::<Instrument>()
         .init_resource::<OutputTiming>()
+        .add_systems(
+            Update,
+            refresh_route.after(Phase::Input).before(Phase::Simulate),
+        )
         .insert_non_send(AudioOutput {
             host: cpal::default_host(),
             next_check: Instant::now(),
@@ -195,19 +201,25 @@ fn play_tones(
     transport: Res<Transport>,
     judge: Res<Judge>,
     click: Res<Metronome>,
-    offset: Res<OutputTiming>,
+    (offset, mut stats): (Res<OutputTiming>, ResMut<super::diagnostics::AudioStats>),
 ) {
-    output.refresh();
     let Some(Output {
         piano,
         clock,
         planner,
+        metrics,
+        _sink,
         score_pool,
         ..
     }) = &mut output.stream
     else {
+        *stats = default();
         return;
     };
+    let config = _sink.config();
+    stats.config = Some((*config.buffer_size(), config.sample_rate().get()));
+    stats.attacks = Some(metrics.snapshot());
+    stats.drift_ms = planner.drift_ms();
     planner.update(
         &song.0,
         &transport,
@@ -224,7 +236,8 @@ fn play_tones(
                 Seconds(duration.0.max(MIN_DURATION.0)),
                 tone.velocity,
             );
-            let scheduled = Scheduled::new(voice, clock.clone(), start, active);
+            let scheduled =
+                Scheduled::new(voice, clock.clone(), start, active).with_metrics(metrics.clone());
             piano.add(Synthesised(score_pool.start(scheduled)).amplify(VOLUME));
         },
     );
@@ -278,4 +291,29 @@ fn play_live(
     }
     pedals.for_each(|change| live.pedal(change.pedal));
     live.update_dampers(open, *echo == MidiEcho::Mute);
+}
+
+fn refresh_route(
+    mut output: NonSendMut<AudioOutput>,
+    status: Res<super::input::MidiStatus>,
+    routes: Option<Res<super::calibration::Routes>>,
+    mut midi: ResMut<super::calibration::MidiOffset>,
+    mut timing: ResMut<OutputTiming>,
+    mut last: Local<Option<DeviceId>>,
+) {
+    output.refresh();
+    let Some(routes) = routes else {
+        return;
+    };
+    let id = output.stream.as_ref().and_then(|s| s.id.as_ref());
+    if !routes.is_changed() && !status.is_changed() && last.as_ref() == id {
+        return;
+    }
+    *last = id.cloned();
+    let name = match &*status {
+        super::input::MidiStatus::Connected(name) => Some(name.as_str()),
+        _ => None,
+    };
+    let device = id.map(ToString::to_string);
+    (*midi, timing.0) = routes.resolve(name.zip(device.as_deref()));
 }

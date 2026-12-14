@@ -109,3 +109,48 @@ fn calibration_subtracts_output_compensation_once() {
     let corrected = MidiOffset::estimate_with_output(taps, OutputOffset::new(40).unwrap()).unwrap();
     assert_eq!(corrected.milliseconds(), 35);
 }
+
+#[test]
+fn calibration_reports_variance_and_rejected_taps() {
+    use keybard::app::calibration::TapReport;
+    let report = TapReport::measure(
+        (4..19)
+            .map(|beat| beat * 600 + if beat == 7 { 180 } else { 40 })
+            .chain([2450]),
+    );
+    assert_eq!((report.median_ms, report.mad_ms), (Some(40), Some(0)));
+    assert_eq!(
+        (report.recorded, report.outliers, report.duplicates),
+        (15, 1, 1)
+    );
+    assert_eq!(
+        report.offset(Default::default()).unwrap().milliseconds(),
+        40
+    );
+}
+
+#[test]
+fn calibration_is_scoped_to_the_pair_and_explicit_zero_overrides_it() {
+    use keybard::app::calibration::{MidiOffset, Routes};
+    use keybard::saves::Saves;
+    use keybard_clock::OutputOffset;
+    let dir = tempfile::tempdir().unwrap();
+    let saves = Saves::at(dir.path());
+    let midi = MidiOffset::new(25).unwrap();
+    let output = OutputOffset::new(15).unwrap();
+    saves.store_offsets("Keys", "DAC", midi, output).unwrap();
+    let mut routes = Routes {
+        saves,
+        midi: None,
+        output: None,
+    };
+    let pair = Some(("Keys", "DAC"));
+    assert_eq!(routes.resolve(pair), (midi, output));
+    for other in [None, Some(("Keys", "Speaker")), Some(("Other", "DAC"))] {
+        assert_eq!(routes.resolve(other), Default::default());
+    }
+    routes.output = Some(OutputOffset::default());
+    assert_eq!(routes.resolve(pair).0.milliseconds(), 40);
+    routes.midi = Some(MidiOffset::default());
+    assert_eq!(routes.resolve(pair), Default::default());
+}

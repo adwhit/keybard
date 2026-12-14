@@ -16,6 +16,7 @@ pub mod glyph;
 pub mod history;
 pub mod icon;
 pub mod key;
+pub mod latency;
 pub mod layout;
 pub mod lesson;
 pub mod midi_file;

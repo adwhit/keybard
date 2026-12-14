@@ -34,6 +34,7 @@ pub(super) struct Plan {
     time: Seconds,
     through: Seconds,
     anchor: SampleAnchor,
+    drift_ms: Option<f64>,
     active: Arc<AtomicBool>,
 }
 
@@ -47,6 +48,9 @@ impl Drop for Plan {
 pub struct Planner(Option<Plan>);
 
 impl Planner {
+    pub(super) fn drift_ms(&self) -> Option<f64> {
+        self.0.as_ref()?.drift_ms
+    }
     #[expect(
         clippy::too_many_arguments,
         reason = "playback snapshot and sample sink"
@@ -88,6 +92,7 @@ impl Planner {
                 setup,
                 time: now,
                 through: Seconds(start.0.next_down()),
+                drift_ms: None,
                 anchor: SampleAnchor::new(now, sample, speed),
                 active: Arc::new(AtomicBool::new(true)),
             });
@@ -95,8 +100,10 @@ impl Planner {
         let plan = self.0.as_mut().expect("playing has a plan");
         plan.time = now;
         if now == from && mode == PlayMode::Wait {
+            plan.drift_ms = None;
             plan.anchor = SampleAnchor::new(now, sample, speed);
         } else {
+            plan.drift_ms = Some(plan.anchor.drift_ms(now, sample));
             plan.anchor.observe(now, sample);
         }
         let mut until = Seconds(

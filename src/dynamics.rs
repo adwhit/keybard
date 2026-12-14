@@ -114,10 +114,10 @@ pub fn markings(song: &Song) -> Vec<(Seconds, Dynamic)> {
     (0..song.bar_count())
         .filter_map(|i| {
             let (from, to) = (song.bar_start(i).0, song.bar_start(i + 1).0);
-            let (weighted, total) = song
-                .notes()
+            let first = song.notes().partition_point(|n| n.start.0 < from - 1e-4);
+            let (weighted, total) = song.notes()[first..]
                 .iter()
-                .filter(|n| n.start.0 >= from - 1e-4 && n.start.0 < to - 1e-4)
+                .take_while(|n| n.start.0 < to - 1e-4)
                 .fold((0.0_f32, 0.0_f32), |(w, t), n| {
                     let d = n.duration.0.max(1e-3);
                     (w + f32::from(n.velocity.value()) * d, t + d)

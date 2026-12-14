@@ -51,6 +51,8 @@ pub struct Looping {
     pub last_pass: Option<PassResult>,
     /// Score when the current pass started, to measure it.
     baseline: Score,
+    /// Finish playing the remainder, then start the first eligible pass.
+    pub(super) partial: bool,
     training: Training,
 }
 
@@ -178,6 +180,7 @@ impl Looping {
             clean_passes: 0,
             last_pass: None,
             baseline: Score::default(),
+            partial: false,
             training: Training::Speed,
         }
     }
@@ -287,10 +290,18 @@ pub(super) fn steer(
                 | Control::SetHands(_)
                 | Control::CycleHands
         ) && let Some(drill) = section.0.as_mut()
-            && let Training::Build { qualified, .. } | Training::Hands { qualified, .. } =
-                &mut drill.looping.training
         {
-            *qualified = false;
+            let looping = &mut drill.looping;
+            if let Training::Build { qualified, .. } | Training::Hands { qualified, .. } =
+                &mut looping.training
+            {
+                *qualified = false;
+            }
+            if transport.time > looping.region.start
+                || judge.0.score().judged() > looping.baseline.judged()
+            {
+                looping.partial = true;
+            }
         }
         match *control {
             Control::SetHands(_) | Control::CycleHands
@@ -337,6 +348,7 @@ pub(super) fn steer(
                     transport.time = drilling.looping.region.start + transport.start;
                     judge.0.seek(&song.0, transport.time);
                     drilling.looping.baseline = judge.0.score().clone();
+                    drilling.looping.partial = false;
                     info!("restarted the drill");
                 }
             }
@@ -383,6 +395,7 @@ fn toggle(
     let region = LoopRegion::around(&song.0, transport.time, LOOP_BARS);
     info!(?region, "looping section");
     let looping = Looping {
+        partial: transport.time > region.start || judge.0.started_in(&song.0, region),
         baseline: judge.0.score().clone(),
         ..Looping::new(region)
     };
@@ -428,12 +441,15 @@ fn wrap(
     }
     let score = judge.0.score().clone();
     let pass = PassResult::between(&looping.baseline, &score);
-    let _ = history.finish(&song, &judge, &transport, pass.wrong, &[]);
-    looping.passes += 1;
-    looping.clean_passes += u32::from(pass.is_clean());
-    looping.last_pass = Some(pass);
     looping.baseline = score;
-    if transport.mode().is_scored() {
+    let complete = !std::mem::take(&mut looping.partial);
+    if complete {
+        let _ = history.finish(&song, &judge, &transport, pass.wrong, &[]);
+        looping.passes += 1;
+        looping.clean_passes += u32::from(pass.is_clean());
+        looping.last_pass = Some(pass);
+    }
+    if complete && transport.mode().is_scored() {
         if looping.is_lesson()
             && pass.is_clean()
             && judge
@@ -474,7 +490,7 @@ fn wrap(
     judge.0.seek(&song.0, rewind);
     // Each pass is a fresh attempt: a streak doesn't carry over the restart.
     judge.0.restart_streak();
-    info!(passes = looping.passes, ?pass, "loop pass complete");
+    info!(passes = looping.passes, complete, ?pass, "loop rewound");
 }
 
 const STRIP_Z: f32 = 6.15;

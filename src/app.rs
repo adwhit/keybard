@@ -14,6 +14,7 @@ pub mod book;
 pub mod calibration;
 pub mod challenge;
 pub mod controls;
+mod diagnostics;
 #[cfg(target_os = "macos")]
 mod display_activity;
 pub mod drill;
@@ -47,6 +48,7 @@ pub mod timeline;
 pub mod transport;
 pub mod voices;
 pub mod widgets;
+mod window;
 
 use std::time::Duration;
 
@@ -306,6 +308,9 @@ pub fn build(options: Options) -> App {
         .insert_resource(book::ChordBook::with_progress(
             settings.chord_book.iter().copied(),
         ))
+        .init_resource::<diagnostics::MidiAge>()
+        .init_resource::<frame_pacing::VisualClock>()
+        .add_plugins(window::plugin)
         .init_resource::<calibration::MidiOffset>()
         .insert_resource(ActiveSong(options.song))
         .add_message::<PlayTone>()
@@ -365,7 +370,7 @@ pub fn build(options: Options) -> App {
     }
     match options.backend {
         Backend::Windowed => {
-            app.add_plugins((audio::plugin, frame_pacing::plugin));
+            app.add_plugins((audio::plugin, frame_pacing::plugin, diagnostics::plugin));
             #[cfg(target_os = "macos")]
             app.add_plugins((menubar::plugin, display_activity::plugin));
         }

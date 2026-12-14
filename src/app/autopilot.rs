@@ -17,7 +17,7 @@ const MAX_JITTER: f32 = 0.07;
 #[derive(Resource, Debug, Default)]
 struct Fingers {
     down: HashSet<NoteId>,
-    done: HashSet<NoteId>,
+    latest: Option<Seconds>,
 }
 
 /// Deterministic per-note timing error in `-MAX_JITTER..MAX_JITTER`.
@@ -48,11 +48,7 @@ fn play(
     let now = transport.time;
     let jitter_window = Seconds(MAX_JITTER * transport.speed.get());
     // Forget everything when the clock goes back (restart / seek).
-    if fingers
-        .done
-        .iter()
-        .any(|id| song.0.note(*id).start > now + jitter_window)
-    {
+    if fingers.latest.is_some_and(|at| at > now + jitter_window) {
         *fingers = Fingers::default();
     }
     let releases: Vec<NoteId> = fingers
@@ -73,18 +69,20 @@ fn play(
     });
     let presses: Vec<NoteId> = song
         .0
-        .iter()
-        .take_while(|(_, n)| n.start <= now + jitter_window)
+        .overlapping(now, now + jitter_window)
         .filter(|(id, n)| {
             let due = n.start + Seconds(jitter(*id).0 * transport.speed.get());
             // In Wait mode the clock parks at the note, so don't wait for lateness.
             let ready = now >= due || (transport.mode() == PlayMode::Wait && now >= n.start);
-            ready && !fingers.done.contains(id) && n.end() > now && judge.0.is_players(&song.0, *id)
+            ready && !fingers.down.contains(id) && n.end() > now && judge.0.is_players(&song.0, *id)
         })
         .map(|(id, _)| id)
         .collect();
     presses.iter().for_each(|id| {
-        fingers.done.insert(*id);
+        let at = song.0.note(*id).start;
+        if fingers.latest.is_none_or(|last| at > last) {
+            fingers.latest = Some(at);
+        }
         fingers.down.insert(*id);
         out.write(NoteInput {
             frame_offset: std::time::Duration::ZERO,

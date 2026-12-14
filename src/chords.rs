@@ -211,9 +211,13 @@ pub fn progression(song: &Song) -> Vec<(Seconds, String)> {
                 .filter(|n| n.hand == Hand::Left && on_beat(n.start.0))
                 .filter(|n| {
                     // Only chords in the left hand mark a change.
-                    song.notes()
+                    let notes = song.notes();
+                    let first = notes.partition_point(|m| n.start.0 - m.start.0 >= 1e-4);
+                    notes[first..]
                         .iter()
-                        .filter(|m| m.hand == Hand::Left && (m.start.0 - n.start.0).abs() < 1e-4)
+                        .take_while(|m| m.start.0 - n.start.0 < 1e-4)
+                        .filter(|m| m.hand == Hand::Left)
+                        .take(2)
                         .count()
                         >= 2
                 })
@@ -228,12 +232,13 @@ pub fn progression(song: &Song) -> Vec<(Seconds, String)> {
     let named = bounds.windows(2).filter_map(|w| {
         let (from, to) = (w[0], w[1]);
         let mut weights: Weights = [0.0; 12];
-        song.notes().iter().for_each(|n| {
-            let overlap = n.end().0.min(to) - n.start.0.max(from);
-            if overlap > 0.0 {
-                weights[usize::from(n.pitch.pitch_class().semitone())] += overlap;
-            }
-        });
+        song.overlapping(Seconds(from), Seconds(to))
+            .for_each(|(_, n)| {
+                let overlap = n.end().0.min(to) - n.start.0.max(from);
+                if overlap > 0.0 {
+                    weights[usize::from(n.pitch.pitch_class().semitone())] += overlap;
+                }
+            });
         fit(&weights, key).map(|symbol| (Seconds(from), symbol))
     });
     named.fold(

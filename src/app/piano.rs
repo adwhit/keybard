@@ -155,6 +155,7 @@ impl KeyLight {
 const KEY_TRAVEL: f32 = 4.0;
 
 fn color_keys(
+    window: Res<super::window::NoteWindow>,
     mut keys: Query<(&PianoKey, &mut Sprite, &mut Transform)>,
     held: Res<HeldKeys>,
     transport: Res<Transport>,
@@ -162,10 +163,9 @@ fn color_keys(
     view: Res<View>,
     guide: Res<GuideKeys>,
 ) {
-    let sounding: HashMap<MidiNote, Hand> = song
-        .0
-        .notes()
-        .iter()
+    let sounding: HashMap<MidiNote, Hand> = window
+        .notes(&song.0)
+        .map(|(_, n)| n)
         .filter(|n| n.is_sounding_at(transport.time))
         .map(|n| (n.pitch, n.hand))
         .collect();
@@ -228,7 +228,12 @@ fn pulse_hit_line(
 
 /// Shows which finger to use on keys whose (player's) note is about to land
 /// or is sounding now.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Bevy queries and keyboard presentation state"
+)]
 fn show_key_fingers(
+    window: Res<super::window::NoteWindow>,
     keys: Query<(&PianoKey, &Children)>,
     mut digits: Query<&mut Text2d, With<KeyFinger>>,
     transport: Res<Transport>,
@@ -251,9 +256,8 @@ fn show_key_fingers(
         });
         return;
     }
-    let wanted: HashMap<MidiNote, String> = song
-        .0
-        .iter()
+    let wanted: HashMap<MidiNote, String> = window
+        .notes(&song.0)
         .filter(|(id, n)| {
             let upcoming = n.start > now
                 && n.start <= now + APPROACH

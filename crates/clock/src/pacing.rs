@@ -142,3 +142,37 @@ impl FramePacer {
         self.interval += (raw - self.interval) * rate;
     }
 }
+
+/// A visual correction in real seconds. The transport never reads it.
+/// Integrate only the difference so long songs don't accumulate f32 rounding.
+#[derive(Default)]
+pub struct Projection {
+    previous: Option<(crate::Seconds, crate::Speed)>,
+    correction: f64,
+}
+
+impl Projection {
+    pub fn project(
+        &mut self,
+        from: crate::Seconds,
+        now: crate::Seconds,
+        speed: crate::Speed,
+        raw: Duration,
+        step: Duration,
+        interval: Duration,
+    ) -> crate::Seconds {
+        let previous = self.previous.replace((now, speed));
+        let tolerance = 0.00001 + now.0.abs() * f32::EPSILON;
+        if previous != Some((from, speed))
+            || now <= from
+            || ((now - from).0 - raw.as_secs_f32() * speed.get()).abs() > tolerance
+        {
+            self.correction = 0.;
+        } else {
+            let bound = interval.as_secs_f64();
+            self.correction =
+                (self.correction + step.as_secs_f64() - raw.as_secs_f64()).clamp(-bound, bound);
+        }
+        crate::Seconds(now.0 + self.correction as f32 * speed.get())
+    }
+}

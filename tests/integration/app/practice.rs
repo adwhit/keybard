@@ -249,7 +249,7 @@ fn clean_loop_passes_speed_up_towards_full_tempo() {
 fn playing_time_is_logged_and_the_streak_shown() {
     use keybard::app::practice::Practice;
     use keybard::streak::MIN_DAILY_PRACTICE;
-    let mut h = Harness::new(song(), PlayMode::Listen);
+    let mut h = Harness::new(song(), PlayMode::Play);
     let today = h.world().resource::<Practice>().today;
     let yesterday = keybard::streak::Day(today.0 - 1);
     h.world()
@@ -280,7 +280,7 @@ fn crossing_the_daily_minimum_celebrates_the_streak() {
     use keybard::app::practice::Practice;
     use keybard::song::Seconds;
     use keybard::streak::{Day, MIN_DAILY_PRACTICE};
-    let mut h = Harness::new(song(), PlayMode::Listen);
+    let mut h = Harness::new(song(), PlayMode::Play);
     let today = h.world().resource::<Practice>().today;
     {
         let mut practice = h.world().resource_mut::<Practice>();
@@ -826,4 +826,65 @@ fn daily_lesson_moves_on_after_saving_the_previous_bar() {
         h.transport().state == PlayState::Paused
     }));
     inspect(&mut h, "New bar 2");
+}
+
+#[test]
+fn regression_listening_cannot_earn_a_practice_day() {
+    use keybard::app::practice::Practice;
+    let mut h = Harness::new(song(), PlayMode::Listen);
+    let today = h.world().resource::<Practice>().today;
+    h.world()
+        .resource_mut::<Practice>()
+        .log
+        .add(today, Seconds(59.));
+    h.frames(120);
+    let practice = h.world().resource::<Practice>();
+    assert_eq!(practice.log.on(today), Seconds(59.));
+    assert_eq!(practice.streak(), 0);
+    h.world().write_message(Control::Play);
+    h.frames(70);
+    assert_eq!(h.world().resource::<Practice>().streak(), 1);
+}
+
+#[test]
+fn regression_mid_pass_loop_entry_only_counts_the_next_whole_pass() {
+    let mut h = Harness::with(song(), PlayMode::Play, Player::Autopilot, Saves::memory());
+    h.run_until(0.5);
+    h.tap(KeyCode::F3);
+    assert!((0..240).any(|_| {
+        h.frames(1);
+        h.time().0 < 0.
+    }));
+    assert_eq!(speed(&h), 1.);
+    assert_eq!(drill_passes(&h), 0);
+    assert!((0..500).any(|_| {
+        h.frames(1);
+        drill_passes(&h) == 1
+    }));
+    assert_eq!(speed(&h), 1.05);
+}
+
+#[test]
+fn regression_mixed_speed_pass_is_excluded_from_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let saves = Saves::at(dir.path());
+    let path = saves.file(&saves.current(), SaveFile::History).unwrap();
+    let mut h = Harness::with(song(), PlayMode::Play, Player::Human, saves);
+    h.tap(KeyCode::F3);
+    h.run_until(0.5);
+    h.tap(KeyCode::ArrowDown);
+    assert!((0..240).any(|_| {
+        h.frames(1);
+        h.time().0 < 0.
+    }));
+    assert_eq!(drill_passes(&h), 0);
+    assert!((0..600).any(|_| {
+        h.frames(1);
+        drill_passes(&h) == 1
+    }));
+    drop(h);
+    let mut db = keybard::history::History::open(&path).unwrap();
+    let rows = db.recent(10).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].speed, f64::from(0.95_f32));
 }

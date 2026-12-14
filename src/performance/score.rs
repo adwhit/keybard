@@ -18,17 +18,34 @@ pub enum Timing {
 impl Timing {
     pub const ALL: [Self; 3] = [Self::Perfect, Self::Great, Self::Good];
 
+    /// Early and late limits relative to the written onset, in score seconds.
+    /// Keep one rounding allowance for matching, expiry and grading.
+    pub(super) fn bounds(self, speed: Speed, shift: Seconds) -> (Seconds, Seconds) {
+        const EPSILON: f32 = 1e-4;
+        let radius = match self {
+            Self::Perfect => PERFECT_WINDOW,
+            Self::Great => GREAT_WINDOW,
+            Self::Good => HIT_WINDOW,
+        }
+        .0 + EPSILON;
+        (
+            Seconds((shift.0 - radius) * speed.get()),
+            Seconds((shift.0 + radius) * speed.get()),
+        )
+    }
+
+    /// Compare on the score clock so rounding a long timestamp cannot
+    /// demote a press exactly at a tier boundary.
+    pub(super) fn at(onset: Seconds, press: Seconds, speed: Speed, shift: Seconds) -> Option<Self> {
+        Self::ALL.into_iter().find(|tier| {
+            let (early, late) = tier.bounds(speed, shift);
+            onset + early <= press && press <= onset + late
+        })
+    }
+
     /// Grade a press `offset` seconds from the note start (negative = early).
     pub fn from_offset(offset: Seconds) -> Option<Self> {
-        // A hair of slack so values exactly on a boundary aren't lost to
-        // float rounding.
-        const EPSILON: f32 = 1e-4;
-        match offset.0.abs() - EPSILON {
-            d if d <= PERFECT_WINDOW.0 => Some(Self::Perfect),
-            d if d <= GREAT_WINDOW.0 => Some(Self::Great),
-            d if d <= HIT_WINDOW.0 => Some(Self::Good),
-            _ => None,
-        }
+        Self::at(Seconds(0.), offset, Speed::FULL, Seconds(0.))
     }
 
     pub fn points(self) -> u32 {

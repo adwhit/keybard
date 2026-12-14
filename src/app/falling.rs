@@ -124,7 +124,8 @@ pub fn plugin(app: &mut App) {
         .init_resource::<View>()
         .add_systems(Update, toggle_view.in_set(Phase::Input))
         .add_systems(Startup, spawn_backdrop)
-        .add_systems(Update, (spawn_lanes, spawn_bars).in_set(SongLoad))
+        .add_systems(Update, spawn_lanes.in_set(SongLoad))
+        .add_systems(Update, spawn_bars.in_set(super::window::Populate))
         .add_systems(Update, toggle_labels.in_set(Phase::Input))
         .add_systems(
             Update,
@@ -193,12 +194,14 @@ fn spawn_lanes(mut commands: Commands, keys: Res<Keys>) {
 }
 
 fn spawn_bars(
+    window: Res<super::window::NoteWindow>,
+    mut pool: Local<super::window::Pool>,
     mut commands: Commands,
     song: Res<ActiveSong>,
     keys: Res<Keys>,
     textures: Res<Textures>,
 ) {
-    song.0.iter().for_each(|(id, note)| {
+    pool.sync(&mut commands, &song, &window, |mut bar, id, note| {
         let Some(geometry) = keys.0.geometry(note.pitch) else {
             return;
         };
@@ -208,7 +211,7 @@ fn spawn_bars(
         };
         let height =
             (note.duration.0 * layout::FALL_PIXELS_PER_SECOND - BAR_GAP).max(MIN_BAR_HEIGHT);
-        let mut bar = commands.spawn((
+        bar.insert((
             SongScoped,
             FallingBar(id),
             Sprite {
@@ -332,13 +335,14 @@ fn show_labels(
 fn move_bars(
     mut bars: Query<(&FallingBar, &mut Transform, &mut Sprite, &mut Visibility)>,
     transport: Res<Transport>,
+    display: Res<super::frame_pacing::VisualClock>,
     song: Res<ActiveSong>,
     judge: Res<Judge>,
     view: Res<View>,
     section: Res<SectionLoop>,
 ) {
     let lookahead = layout::fall_lookahead();
-    let now = transport.time;
+    let now = display.time;
     bars.iter_mut()
         .for_each(|(bar, mut transform, mut sprite, mut visibility)| {
             let note = song.0.note(bar.0);
@@ -403,7 +407,7 @@ fn ink_bar_text(
 /// A faint horizontal line on each bar line of the music.
 fn draw_bar_lines(
     mut gizmos: Gizmos,
-    transport: Res<Transport>,
+    display: Res<super::frame_pacing::VisualClock>,
     song: Res<ActiveSong>,
     view: Res<View>,
 ) {
@@ -411,7 +415,7 @@ fn draw_bar_lines(
     if *view == View::SightReading {
         return;
     }
-    let now = transport.time;
+    let now = display.time;
     song.0
         .beats_between(Seconds(now.0.next_down()), now + layout::fall_lookahead())
         .filter(|beat| beat.downbeat)

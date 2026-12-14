@@ -87,3 +87,56 @@ fn subframe_steps_keep_time_for_an_hour_and_reanchor_at_wait_gates() {
         Seconds(1.025)
     );
 }
+
+#[test]
+fn metrics_count_only_started_voices_and_measure_sample_error_once() {
+    use keybard_clock::{AttackStats, Scheduled};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    };
+    let clock = Arc::new(AtomicU64::new(0));
+    let metrics = Arc::new(AttackStats::default());
+    let mut voice = Scheduled::new(
+        [1., 0.5].into_iter(),
+        clock.clone(),
+        100,
+        Arc::new(AtomicBool::new(true)),
+    )
+    .with_metrics(metrics.clone());
+    assert_eq!(voice.next(), Some(0.));
+    assert_eq!(metrics.snapshot(), (0, 0, 0));
+    clock.store(124, Ordering::Relaxed);
+    assert_eq!(voice.next(), Some(1.));
+    assert_eq!(voice.next(), Some(0.5));
+    assert_eq!(metrics.snapshot(), (1, 24, 24));
+    let anchor = SampleAnchor::new(Seconds(0.), 0, Speed::FULL);
+    assert_eq!(anchor.drift_ms(Seconds(1.), 48024), 0.5);
+}
+
+#[test]
+fn projection_is_bounded_and_resets_at_wait_seek_and_speed_changes() {
+    use keybard_clock::pacing::Projection;
+    use std::time::Duration;
+    let mut display = Projection::default();
+    let mut project = |from, now, speed| {
+        display.project(
+            Seconds(from),
+            Seconds(now),
+            speed,
+            Duration::from_millis(10),
+            Duration::from_millis(16),
+            Duration::from_millis(16),
+        )
+    };
+    assert_eq!(project(0., 0.01, Speed::FULL), Seconds(0.01));
+    assert!((project(0.01, 0.02, Speed::FULL).0 - 0.026).abs() < 1e-6);
+    project(0.02, 0.03, Speed::FULL);
+    assert!((project(0.03, 0.04, Speed::FULL).0 - 0.056).abs() < 1e-6);
+    assert_eq!(project(0.04, 0.045, Speed::FULL), Seconds(0.045));
+    assert_eq!(project(0.045, 0.045, Speed::FULL), Seconds(0.045));
+    project(0.045, 0.055, Speed::FULL);
+    assert_eq!(project(1., 1.01, Speed::FULL), Seconds(1.01));
+    let slower = 1.01 + Speed::MIN.get() * 0.01;
+    assert_eq!(project(1.01, slower, Speed::MIN), Seconds(slower));
+}

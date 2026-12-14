@@ -125,3 +125,11 @@ visual-update:
 # Test the isolated timing model without compiling Bevy
 clock-test:
     cargo test -p keybard-clock
+
+# Measure complete headless Bevy updates with 10k and 100k notes
+bench-app:
+    cargo test --release large_song_frames -- --ignored --nocapture
+
+# Analyse a stereo recording with trigger on left and response on right
+latency wav:
+    cargo run --release -- --latency '{{wav}}'

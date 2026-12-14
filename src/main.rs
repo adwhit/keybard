@@ -61,6 +61,9 @@ enum OpenArg {
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
+    /// Analyse isolated trigger (left) and response (right) pairs in a stereo WAV.
+    #[arg(long, exclusive = true, value_name = "WAV")]
+    latency: Option<PathBuf>,
     /// A Standard MIDI File (.mid) to play. Overrides --song.
     midi: Option<PathBuf>,
     /// Append playable MIDI files from a folder and its subfolders.
@@ -109,11 +112,11 @@ struct Cli {
     #[arg(long,conflicts_with_all=["no_midi","headless","snapshot","autopilot","render_wav"])]
     calibrate: bool,
     /// Subtract this many milliseconds from MIDI press times (positive for late).
-    #[arg(long,default_value_t=0,allow_hyphen_values=true,value_parser=clap::value_parser!(i16).range(-150..=150))]
-    midi_offset_ms: i16,
+    #[arg(long,allow_hyphen_values=true,value_parser=clap::value_parser!(i16).range(-150..=150))]
+    midi_offset_ms: Option<i16>,
     /// Advance accompaniment and clicks by this many ms (negative delays).
-    #[arg(long,default_value_t=0,allow_hyphen_values=true,value_parser=clap::value_parser!(i16).range(-150..=150))]
-    output_offset_ms: i16,
+    #[arg(long,allow_hyphen_values=true,value_parser=clap::value_parser!(i16).range(-150..=150))]
+    output_offset_ms: Option<i16>,
     /// Piano tone for live playing, accompaniment and WAV rendering.
     #[arg(long,value_enum,default_value_t=keybard::synth::Preset::Grand)]
     piano: keybard::synth::Preset,
@@ -186,6 +189,21 @@ fn parse_tonic(name: &str) -> Result<PitchClass, String> {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Some(path) = cli.latency {
+        return match keybard::latency::analyse(&path) {
+            Ok(r) => {
+                println!(
+                    "{} pairs · {} rejected · median {:.2} ms · p95 {:.2} ms · p99 {:.2} ms",
+                    r.pairs, r.rejected, r.median_ms, r.p95_ms, r.p99_ms
+                );
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if cli.list_midi_ports {
         let ports = midi_port::list_ports();
         if ports.is_empty() {
@@ -228,11 +246,18 @@ fn main() -> ExitCode {
             midi_file::Percussion::Exclude
         },
     };
-    let output_offset =
-        keybard_clock::OutputOffset::new(cli.output_offset_ms).expect("validated output offset");
+    let output_offset = keybard_clock::OutputOffset::new(cli.output_offset_ms.unwrap_or_default())
+        .expect("validated output offset");
     if cli.calibrate {
         let choice = cli.midi_port.map_or(PortChoice::First, PortChoice::Named);
-        return match app::calibration::run(&choice, output_offset) {
+        return match app::calibration::run(
+            &cli.data_dir
+                .clone()
+                .or_else(Saves::default_dir)
+                .map_or_else(Saves::memory, Saves::at),
+            &choice,
+            output_offset,
+        ) {
             Ok(offset) => {
                 println!(
                     "Try --output-offset-ms {} --midi-offset-ms {}",
@@ -436,7 +461,7 @@ fn main() -> ExitCode {
         loop_from: cli.loop_from,
         playlist,
         settings,
-        saves,
+        saves: saves.clone(),
         screen: match (cli.open, direct && !cli.start_screen) {
             (Some(OpenArg::ChordBook), _) => Screen::ChordBook,
             (Some(OpenArg::FlashCards), _) => Screen::Drill,
@@ -445,8 +470,17 @@ fn main() -> ExitCode {
             (None, false) => Screen::Menu,
         },
     })
+    .insert_resource(app::calibration::Routes {
+        saves,
+        midi: cli
+            .midi_offset_ms
+            .and_then(app::calibration::MidiOffset::new),
+        output: cli.output_offset_ms.map(|_| output_offset),
+    })
     .insert_resource(
-        app::calibration::MidiOffset::new(cli.midi_offset_ms).expect("validated offset"),
+        cli.midi_offset_ms
+            .and_then(app::calibration::MidiOffset::new)
+            .unwrap_or_default(),
     )
     .insert_resource(instrument)
     .insert_resource(app::audio_clock::OutputTiming(output_offset))

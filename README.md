@@ -404,6 +404,11 @@ section is highlighted on the progress strip. Restart goes back to the
 drill's lead-in. F3 again, **Exit drill** on the pause panel (or the menu bar)
 or leaving for the start screen ends the drill, where you are.
 
+If you press F3 partway through a section, the rest of that section is a
+warm-up. The first full pass starts after the rewind. Warm-ups do not count
+toward speed increases, lesson progress or practice history. Changing speed,
+hands or Wait partway through a pass also makes that pass a warm-up.
+
 Pausing preserves the current pass. Seeking with the arrows, Inspect beat
 buttons or timeline ends the drill and discards the partial pass. Switching
 from playing to listening also restores your original speed. If a short final note is
@@ -565,23 +570,49 @@ check the embedded schema in memory. No database service is needed.
 
 Run `just calibrate` or `just calibrate --midi-port yamaha`. Listen to four
 lower clicks, then tap a single key in time with each of the next sixteen.
-Use the suggested correction in a run, for example
-`just play --song scale --mode play --midi-offset-ms 65`. Positive values
-subtract delay from MIDI presses. The range is −150 to +150 ms. The default
-is zero and the correction only applies to this launch.
+The report gives the median, median absolute deviation, missed beats,
+duplicates and outliers. It keeps the first tap per beat. At least ten
+beats must have taps and at least 75% must fall within 50 ms of the median.
+Corrections outside ±150 ms fail the check.
+
+A successful calibration saves the MIDI correction and output advance
+under the data directory’s `calibration/` folder, shared by all players.
+The app looks up the MIDI port name and audio device ID together when
+either device changes. Identically named MIDI ports share a calibration.
+An unknown pair uses zero offsets. Failed runs leave the previous pair
+settings intact. Use `--data-dir` to choose a different folder.
+
+Explicit flags override saved values for the current run, including zero.
+For example, `just play --song scale --mode play --midi-offset-ms 65`
+subtracts 65 ms from MIDI presses. Changing only `--output-offset-ms`
+recomputes the MIDI correction from the measured median. If that correction
+falls outside ±150 ms, the app uses zero MIDI correction.
 
 The estimate includes your own timing and the current audio and MIDI route.
 Repeat it to check consistency, particularly after switching headphones.
 It changes grading and the missed-note deadline. It does not make speakers
 respond sooner. Computer key and autopilot timestamps remain unchanged.
+In Wait mode, when the clock stops at a repeated pitch, that note takes
+priority over a later repetition even if calibration puts it closer to the
+press. Play mode uses the nearest pending note of the same pitch.
 
 ### Verifying timing on hardware
 
 The transport accumulates fractional seconds in double precision and
 restarts from the new score position after a seek, loop or Wait stop.
-The frame pacer limits how far ahead it can run to one reported refresh.
+Playback and grading use elapsed time. Only scrolling artwork uses the
+display pacer, bounded to one refresh from the score position.
 The MIDI clock preserves spacing inside batched callbacks and resets its
 anchor when the device clock moves backwards.
+
+Press **Backquote** in the window to toggle timing diagnostics. The panel
+shows frame intervals at p95 and p99 and their standard deviation over
+up to 240 frames, the age of the last MIDI key event when processed,
+active offsets, configured device buffer and sample rate. A default
+buffer means the driver chooses its size. Mixer drift estimates the
+difference from the score anchor and includes buffer jitter. Attack
+lateness compares the first mixer sample of each scheduled voice to its
+deadline. These readings exclude any downstream device or speaker delay.
 
 For a physical latency check, list the available inputs with
 `just play --list-midi-ports`. Use the same keyboard, sound output,
@@ -595,7 +626,13 @@ sound so the recording contains Keybard’s response alone.
 2. Play at least 30 isolated notes at a consistent velocity with
    `just play --open just-play --piano grand`. Repeat with
    `--samples DIR` using keys with actual recordings in the sample bank.
-3. Measure the samples between each reference and the first audible attack.
+3. For an automated estimate, put the trigger on the left channel and the
+   response on the right. Run `just latency capture.wav`. The analyzer uses
+   the first crossing of 2% full scale on each channel. Leave at least
+   100 ms of quiet before each trigger and space triggers over 250 ms apart.
+   Responses beyond 250 ms are rejected. Check the pair count against the
+   recording and inspect the waveform for bleed, noise and quiet attacks.
+   For a manual check, count samples from the trigger to the audible attack.
    Convert to milliseconds by multiplying by 1,000 and dividing by the
    recorder sample rate. Report the median and 95th percentile per route,
    together with the keyboard, interface, sample bank and buffer settings.
@@ -664,9 +701,9 @@ bests on three songs, and sight-reading a song with an A or better. New ones are
 running count, and they're saved beside your bests (`achievements.txt`). F5
 opens a gallery of all thirteen, ticked off as you earn them.
 
-Practice habit: time spent playing (wall-clock, so slowed practice counts in
-full) is logged per day with each player's bests (`practice.tsv`). At least a minute
-on a day extends your day streak. The HUD and results card show the streak and
+Practice time in Play and Wait is logged per player in `practice.tsv`.
+Slowed practice counts in full. Listening and pauses earn no practice time.
+Practising for at least a minute extends your daily streak. The HUD and results card show the streak and
 today's minutes, and crossing the day's minute announces "3-DAY STREAK!".
 Days follow your local clock, including when the app stays open overnight.
 
@@ -741,6 +778,7 @@ the Dock itself.
 ```bash
 just clock-test # run the timing tests without compiling Bevy
 just visual     # compare two 1280 × 800 GPU frames with tests/visual
+just bench-app  # full headless update p50, p95 and p99 on 10k and 100k notes
 just bench-song # time grading, perfect-bar checks and frame advances on 10k and 100k notes
 just check   # fmt-check + clippy -D warnings + file-length guard + tests
 just test
@@ -753,8 +791,12 @@ before using `just visual-update` to replace the references intentionally.
 The check flags a change of 0.5% or more in any of three horizontal bands,
 ignoring RGB differences up to 24 levels per channel.
 
-The benchmark measures per-call engine costs near the end of a synthetic
-score. It excludes rendering, device buffers and physical input latency.
+`just bench-song` measures individual engine calls. `just bench-app` reports
+startup, resident bars and heads, and 240 full Bevy updates after ten warm-up
+frames near the end of each synthetic score. It includes presentation systems
+and excludes GPU drawing, physical input and audio devices. Scores above 512
+notes keep nearby artwork and long sustains in a sliding window. Seeks and
+scrolling reuse bar and notehead entities.
 For hands with over 2,048 onset groups, fingering uses the first matching
 four-onset phrase and extends it greedily. Shorter scores favour the
 longest matching passage across the piece.
@@ -809,11 +851,9 @@ Layout:
 - `src/synth.rs`: modelled piano voice (pure sample generation); `strings.rs` holds the string physics, `tables.rs` the per-key data borrowed from Faust-STK (STK 4.3 licence, MIT style) and DDSP-Piano (Apache-2.0), `soundboard.rs` the body and `room.rs` the reverb
 - `src/render.rs`: offline song mixdown to WAV
 - `src/practice.rs`: loop regions for drilling sections
-- `crates/clock/src/pacing.rs`: frame pacing: the window's clock moves on by whole display
-  refreshes (the rate read from the window's screen, learnt from the frames
-  only if it won't say), not by the frames' jittery wake-up times, so the
-  falling notes glide; `src/app/frame_pacing.rs` applies it, and logs every
-  frame's timing with `RUST_LOG=keybard::app::frame_pacing=debug`
+- `crates/clock/src/pacing.rs` smooths scrolling against the display refresh
+  interval. `src/app/frame_pacing.rs` logs raw and visual steps with
+  `RUST_LOG=keybard::app::frame_pacing=debug`.
 - `src/layout.rs`: screen geometry (key placement, fall and staff coordinates)
 - `src/glyph.rs`: clefs as filled strokes (treble with engraved
   thick-and-thin widths, bass with a broad-nib pen)

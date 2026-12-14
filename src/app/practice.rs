@@ -99,7 +99,7 @@ fn accumulate(
     time: Res<Time>,
     mut was_playing: Local<bool>,
 ) {
-    let playing = transport.state == PlayState::Playing;
+    let playing = transport.state == PlayState::Playing && transport.mode().is_scored();
     if playing {
         // Wall-clock time: slowed-down practice counts in full.
         let today = practice.today;

@@ -263,6 +263,49 @@ impl Saves {
         directories::ProjectDirs::from("", "", "keybard").map(|dirs| dirs.data_dir().to_owned())
     }
 
+    fn offsets_path(&self, name: &str, id: &str) -> Option<PathBuf> {
+        let hash = blake3::hash(format!("{}:{name}{id}", name.len()).as_bytes());
+        Some(
+            self.root
+                .as_ref()?
+                .join("calibration")
+                .join(hash.to_hex().as_str()),
+        )
+    }
+
+    pub fn store_offsets(
+        &self,
+        name: &str,
+        id: &str,
+        midi: crate::app::calibration::MidiOffset,
+        output: keybard_clock::OutputOffset,
+    ) -> io::Result<bool> {
+        let Some(path) = self.offsets_path(name, id) else {
+            return Ok(false);
+        };
+        write_atomic(
+            &path,
+            &format!("{} {}", midi.milliseconds(), output.milliseconds()),
+        )?;
+        Ok(true)
+    }
+
+    pub(crate) fn offsets(
+        &self,
+        name: &str,
+        id: &str,
+    ) -> Option<(
+        crate::app::calibration::MidiOffset,
+        keybard_clock::OutputOffset,
+    )> {
+        let text = fs::read_to_string(self.offsets_path(name, id)?).ok()?;
+        let (m, o) = text.trim().split_once(' ')?;
+        Some((
+            crate::app::calibration::MidiOffset::new(m.parse().ok()?)?,
+            keybard_clock::OutputOffset::new(o.parse().ok()?)?,
+        ))
+    }
+
     pub(crate) fn library_path(&self) -> Option<PathBuf> {
         self.root.as_ref().map(|root| root.join("library.tsv"))
     }

@@ -178,8 +178,8 @@ pub struct Performance {
     practice_only: bool,
     midi_offset: Seconds,
     score: Score,
-    /// In Wait mode, how long the clock has been held at the current note.
-    stall: Seconds,
+    /// In Wait mode, the blocking onset and elapsed real time at that onset.
+    waiting: Option<WaitGate>,
     hands: Hands,
     training_hands: Option<Hands>,
     /// A drilled section: only notes starting in it are the player's.
@@ -192,6 +192,12 @@ pub struct Performance {
     pub(crate) lengths: Vec<Option<Seconds>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct WaitGate {
+    onset: Seconds,
+    elapsed: Seconds,
+}
+
 impl Performance {
     pub fn new(song: &Song) -> Self {
         Self {
@@ -200,7 +206,7 @@ impl Performance {
             resolved_prefix: 0,
             statuses: vec![NoteStatus::Pending; song.notes().len()],
             score: Score::default(),
-            stall: Seconds(0.0),
+            waiting: None,
             hands: Hands::Both,
             training_hands: None,
             focus: None,
@@ -216,7 +222,9 @@ impl Performance {
     }
 
     pub fn late_window(&self, speed: Speed) -> Seconds {
-        Seconds((HIT_WINDOW.0 + self.midi_offset.0.max(0.)) * speed.get())
+        Timing::Good
+            .bounds(speed, Seconds(self.midi_offset.0.max(0.)))
+            .1
     }
 
     pub fn hands(&self) -> Hands {
@@ -301,7 +309,7 @@ impl Performance {
                 other => other,
             };
         });
-        self.stall = Seconds(0.0);
+        self.waiting = None;
     }
 
     /// Start the streak again from nothing, as at a drilled section's
@@ -317,23 +325,36 @@ impl Performance {
         self.set_focus(focus);
     }
 
-    pub(crate) fn has_pending_in(&self, song: &Song, region: LoopRegion) -> bool {
+    fn region_statuses<'a>(
+        &'a self,
+        song: &'a Song,
+        region: LoopRegion,
+    ) -> impl Iterator<Item = NoteStatus> {
         let notes = song.notes();
         let first = notes.partition_point(|n| n.start < region.start);
         let end = notes.partition_point(|n| n.start < region.end);
-        (first..end).any(|i| self.statuses[i] == NoteStatus::Pending && self.owns(&notes[i]))
+        (first..end)
+            .filter(|&i| self.owns(&notes[i]))
+            .map(|i| self.statuses[i])
     }
 
-    /// Pending notes starting before `before`, optionally only one owner's.
-    fn pending_starting_before(
+    pub(crate) fn started_in(&self, song: &Song, region: LoopRegion) -> bool {
+        self.region_statuses(song, region)
+            .any(|s| s != NoteStatus::Pending)
+    }
+
+    pub(crate) fn has_pending_in(&self, song: &Song, region: LoopRegion) -> bool {
+        self.region_statuses(song, region)
+            .any(|s| s == NoteStatus::Pending)
+    }
+
+    /// Pending notes up to a monotonic cutoff, clipped to the drill.
+    fn pending_while(
         &mut self,
         song: &Song,
-        before: Seconds,
         owner: Owner,
+        due: impl Fn(Seconds) -> bool,
     ) -> Vec<NoteId> {
-        let before = self
-            .focus
-            .map_or(before, |r| Seconds(before.0.min(r.end.0)));
         while self
             .statuses
             .get(self.resolved_prefix)
@@ -346,7 +367,7 @@ impl Performance {
             .enumerate()
             .skip(self.resolved_prefix)
             .map(|(i, n)| (NoteId(i), n))
-            .take_while(|(_, n)| n.start < before)
+            .take_while(|(_, n)| self.focus.is_none_or(|r| n.start < r.end) && due(n.start))
             .filter(|(id, _)| self.statuses[id.0] == NoteStatus::Pending)
             .filter(|(_, n)| match owner {
                 Owner::Anyone => true,
@@ -371,9 +392,10 @@ impl Performance {
         from: Seconds,
         to: Seconds,
     ) -> Advance {
+        let previous_gate = self.waiting.take();
         match mode {
             PlayMode::Listen => {
-                let auto_played = self.pending_starting_before(song, to, Owner::Anyone);
+                let auto_played = self.pending_while(song, Owner::Anyone, |start| start < to);
                 self.auto_play(&auto_played);
                 Advance {
                     time: to,
@@ -383,28 +405,25 @@ impl Performance {
             }
             PlayMode::Wait => {
                 let gate = self
-                    .pending_starting_before(song, to, Owner::Player)
+                    .pending_while(song, Owner::Player, |start| start <= to)
                     .first()
                     .map(|id| song.note(*id).start);
-                let time = match gate {
-                    Some(start) if start > from => {
-                        // Arriving at a new note: any overshoot is already waiting.
-                        self.stall = Seconds((to - start).0 / speed.get());
-                        start
-                    }
-                    Some(_) => {
-                        self.stall = self.stall + Seconds((to - from).0 / speed.get());
-                        from
-                    }
-                    None => {
-                        self.stall = Seconds(0.0);
-                        to
-                    }
+                let time = if let Some(onset) = gate {
+                    let stop = Seconds(onset.0.max(from.0));
+                    let elapsed = previous_gate
+                        .filter(|g| g.onset == onset)
+                        .map_or(Seconds(0.), |g| g.elapsed);
+                    self.waiting = Some(WaitGate {
+                        onset,
+                        elapsed: elapsed + Seconds((to - stop).0 / speed.get()),
+                    });
+                    stop
+                } else {
+                    to
                 };
                 // The computer's part sounds as soon as the clock reaches it,
                 // even while it waits for the player at the same instant.
-                let auto_played =
-                    self.pending_starting_before(song, Seconds(time.0.next_up()), Owner::Computer);
+                let auto_played = self.pending_while(song, Owner::Computer, |start| start <= time);
                 self.auto_play(&auto_played);
                 Advance {
                     time,
@@ -413,10 +432,10 @@ impl Performance {
                 }
             }
             PlayMode::Play => {
-                let auto_played = self.pending_starting_before(song, to, Owner::Computer);
+                let auto_played = self.pending_while(song, Owner::Computer, |start| start < to);
                 self.auto_play(&auto_played);
-                let missed =
-                    self.pending_starting_before(song, to - self.late_window(speed), Owner::Player);
+                let late = self.late_window(speed);
+                let missed = self.pending_while(song, Owner::Player, |start| start + late < to);
                 missed.iter().for_each(|id| {
                     self.statuses[id.0] = NoteStatus::Missed;
                     self.score.record_miss();
@@ -576,16 +595,17 @@ impl Performance {
         song: &'a Song,
         time: Seconds,
         speed: Speed,
+        latency: Seconds,
     ) -> impl Iterator<Item = (NoteId, &'a Note)> {
-        let radius = HIT_WINDOW.0 * speed.get();
-        let first = song
-            .notes()
-            .partition_point(|n| n.start.0 - time.0 < -radius);
+        // Round the endpoints once on the score clock. Subtracting two
+        // hour-long timestamps first can move an exact hit outside the window.
+        let (early, late) = Timing::Good.bounds(speed, latency);
+        let first = song.notes().partition_point(|n| n.start + late < time);
         song.notes()
             .iter()
             .enumerate()
             .skip(first)
-            .take_while(move |(_, n)| n.start.0 - time.0 <= radius)
+            .take_while(move |(_, n)| n.start + early <= time)
             .filter(|(i, n)| self.statuses[*i] == NoteStatus::Pending && self.owns(n))
             .map(|(i, n)| (NoteId(i), n))
     }
@@ -599,7 +619,7 @@ impl Performance {
         pitch: MidiNote,
         time: Seconds,
     ) -> Option<NoteId> {
-        self.candidates(song, time, speed)
+        self.candidates(song, time, speed, Seconds(0.))
             .min_by_key(|(_, n)| (i16::from(n.pitch.value()) - i16::from(pitch.value())).abs())
             .map(|(id, _)| id)
     }
@@ -635,22 +655,28 @@ impl Performance {
     ) -> PressOutcome {
         let adjusted = time - Seconds(latency.0 * speed.get());
         let candidate = self
-            .candidates(song, adjusted, speed)
+            .candidates(song, time, speed, latency)
             .filter(|(_, n)| n.pitch == pitch)
             .min_by(|(_, a), (_, b)| {
-                (a.start.0 - adjusted.0)
-                    .abs()
-                    .total_cmp(&(b.start.0 - adjusted.0).abs())
+                // Calibration may put the next repetition closer than the
+                // onset holding Wait mode. Release that onset first.
+                let blocking = |n: &Note| self.waiting.is_some_and(|g| g.onset == n.start);
+                blocking(b).cmp(&blocking(a)).then_with(|| {
+                    (a.start.0 - adjusted.0)
+                        .abs()
+                        .total_cmp(&(b.start.0 - adjusted.0).abs())
+                })
             });
         match candidate {
             Some((id, note)) => {
-                let waited = if time >= note.start {
-                    self.stall
-                } else {
-                    Seconds(0.)
-                };
+                let waited = self
+                    .waiting
+                    .filter(|g| g.onset == note.start)
+                    .map_or(Seconds(0.), |g| g.elapsed);
                 let offset = Seconds((time - note.start).0 / speed.get()) + waited - latency;
-                let timing = Timing::from_offset(offset).unwrap_or(Timing::Good);
+                // Wait mode still accepts a late answer after a long stop.
+                let timing =
+                    Timing::at(note.start, time, speed, latency - waited).unwrap_or(Timing::Good);
                 self.statuses[id.0] = NoteStatus::Hit(timing);
                 self.offsets[id.0] = offset;
                 self.down.insert(pitch, (id, time));

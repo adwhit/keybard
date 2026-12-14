@@ -223,7 +223,7 @@ pub fn controls(
 
 #[expect(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn advance(
-    time: Res<Time>,
+    time: Res<Time<Real>>,
     mut transport: ResMut<Transport>,
     song: Res<ActiveSong>,
     mut judge: ResMut<Judge>,

@@ -14,9 +14,9 @@ use bevy::mesh::PrimitiveTopology;
 use bevy::prelude::*;
 
 use super::falling::View;
+use super::frame_pacing::VisualClock;
 use super::section::SectionLoop;
 use super::songs::{SongLoad, SongScoped};
-use super::transport::Transport;
 use super::{ActiveSong, Judge, Phase, palette};
 use crate::chords::progression;
 use crate::dynamics::markings;
@@ -65,6 +65,7 @@ pub struct BeamGroup {
 #[derive(Resource, Debug, Default, Clone)]
 pub struct SongBeams {
     pub groups: Vec<BeamGroup>,
+    last: Vec<Seconds>,
     member: std::collections::HashMap<NoteId, usize>,
 }
 
@@ -195,19 +196,13 @@ pub fn plugin(app: &mut App) {
             Startup,
             (configure_gizmos, (create_head_assets, spawn_clefs).chain()),
         )
-        .init_resource::<SongRests>()
-        .init_resource::<SongBeams>()
         .add_systems(
             Update,
-            (
-                spawn_heads,
-                find_rests,
-                find_beams,
-                spawn_chords,
-                spawn_dynamics,
-            )
-                .in_set(SongLoad),
+            (spawn_heads, populate_labels).in_set(super::window::Populate),
         )
+        .init_resource::<SongRests>()
+        .init_resource::<SongBeams>()
+        .add_systems(Update, (find_rests, find_beams).in_set(SongLoad))
         .add_systems(
             Update,
             (
@@ -326,15 +321,17 @@ fn spawn_clefs(
 }
 
 fn spawn_heads(
+    window: Res<super::window::NoteWindow>,
+    mut pool: Local<super::window::Pool>,
     mut commands: Commands,
     meshes: Res<HeadMeshes>,
     materials: Res<HeadMaterials>,
     song: Res<ActiveSong>,
     root: Res<PanelRoot>,
 ) {
-    let song = &song.0;
-    song.iter().for_each(|(id, note)| {
-        let mut head = commands.spawn((
+    pool.sync(&mut commands, &song, &window, |mut head, id, note| {
+        let song = &song.0;
+        head.insert((
             SongScoped,
             NoteHead(id),
             root.holds(),
@@ -373,7 +370,7 @@ fn spawn_heads(
 }
 
 /// Range of song time currently visible on the staff.
-fn visible_window(now: Seconds) -> (Seconds, Seconds) {
+pub(super) fn visible_window(now: Seconds) -> (Seconds, Seconds) {
     let behind = (staff::PLAYHEAD_X - staff::CLEF_AREA_RIGHT) / staff::PIXELS_PER_SECOND;
     let ahead = (layout::RIGHT - staff::PLAYHEAD_X) / staff::PIXELS_PER_SECOND;
     (Seconds(now.0 - behind), Seconds(now.0 + ahead))
@@ -386,13 +383,13 @@ fn update_heads(
         &mut Visibility,
         &mut MeshMaterial2d<ColorMaterial>,
     )>,
-    transport: Res<Transport>,
+    display: Res<VisualClock>,
     song: Res<ActiveSong>,
     judge: Res<Judge>,
     materials: Res<HeadMaterials>,
     section: Res<SectionLoop>,
 ) {
-    let now = transport.time;
+    let now = display.time;
     heads
         .iter_mut()
         .for_each(|(head, mut transform, mut visibility, mut material)| {
@@ -431,7 +428,7 @@ fn update_heads(
 
 fn draw_staves(
     mut gizmos: Gizmos<NotationGizmos>,
-    transport: Res<Transport>,
+    display: Res<VisualClock>,
     song: Res<ActiveSong>,
     view: Res<View>,
 ) {
@@ -465,7 +462,7 @@ fn draw_staves(
     );
 
     // Bar lines scrolling with the music.
-    let now = transport.time;
+    let now = display.time;
     let (from, to) = visible_window(now);
     song.0
         .beats_between(Seconds(from.0.next_down()), to)
@@ -500,59 +497,112 @@ fn find_rests(song: Res<ActiveSong>, mut found: ResMut<SongRests>) {
                 .map(move |rest| (clef_for(hand), rest))
         })
         .collect();
+    found
+        .0
+        .sort_by(|(_, a), (_, b)| rest_time(a).0.total_cmp(&rest_time(b).0));
 }
 
-fn spawn_chords(mut commands: Commands, song: Res<ActiveSong>, root: Res<PanelRoot>) {
-    let symbols = progression(&song.0)
-        .into_iter()
-        .map(|(at, symbol)| {
-            (
-                SongScoped,
-                ChordSymbol { at },
-                root.holds(),
-                Text2d::new(symbol),
-                TextFont {
-                    font_size: FontSize::Px(17.0),
-                    ..default()
-                },
-                TextColor(palette::INK),
-                bevy::sprite::Anchor::BOTTOM_LEFT,
-                Transform::from_xyz(0.0, CHORD_Y, HEAD_Z),
-                Visibility::Hidden,
-            )
-        })
-        .collect::<Vec<_>>();
-    commands.spawn_batch(symbols);
+fn rest_time(rest: &Rest) -> Seconds {
+    if matches!(rest.shape, RestShape::WholeBar) {
+        rest.start + Seconds(rest.duration.0 / 2.)
+    } else {
+        rest.start
+    }
 }
 
-fn spawn_dynamics(mut commands: Commands, song: Res<ActiveSong>, root: Res<PanelRoot>) {
-    let marks = markings(&song.0)
-        .into_iter()
-        .map(|(at, level)| {
-            (
-                SongScoped,
-                DynamicMark { at },
-                root.holds(),
-                Text2d::new(level.label()),
-                TextFont {
-                    font_size: FontSize::Px(15.0),
-                    ..default()
-                },
-                TextColor(palette::INK),
-                bevy::sprite::Anchor::CENTER_LEFT,
-                Transform::from_xyz(0.0, DYNAMIC_Y, HEAD_Z),
-                Visibility::Hidden,
-            )
-        })
-        .collect::<Vec<_>>();
-    commands.spawn_batch(marks);
+#[derive(Default)]
+struct Labels {
+    marks: Vec<(Seconds, String)>,
+    slots: Vec<Entity>,
+}
+
+impl Labels {
+    fn update<B: Bundle>(
+        &mut self,
+        commands: &mut Commands,
+        range: (Seconds, Seconds),
+        draw: impl Fn(Seconds, &str) -> B,
+    ) {
+        let first = self.marks.partition_point(|(at, _)| *at < range.0);
+        let end = self.marks.partition_point(|(at, _)| *at <= range.1);
+        for old in self.slots.drain((end - first).min(self.slots.len())..) {
+            commands.entity(old).despawn();
+        }
+        for (i, (at, label)) in self.marks[first..end].iter().enumerate() {
+            let bundle = draw(*at, label);
+            if let Some(&slot) = self.slots.get(i) {
+                commands.entity(slot).insert(bundle);
+            } else {
+                self.slots.push(commands.spawn(bundle).id());
+            }
+        }
+    }
+}
+
+fn populate_labels(
+    mut commands: Commands,
+    song: Res<ActiveSong>,
+    root: Res<PanelRoot>,
+    window: Res<super::window::NoteWindow>,
+    mut chords: Local<Labels>,
+    mut dynamics: Local<Labels>,
+) {
+    if !window.is_changed() {
+        return;
+    }
+    if song.is_changed() {
+        *chords = Labels {
+            marks: progression(&song.0),
+            ..default()
+        };
+        *dynamics = Labels {
+            marks: markings(&song.0)
+                .into_iter()
+                .map(|(at, l)| (at, l.label().to_owned()))
+                .collect(),
+            ..default()
+        };
+    }
+    let range = window.bounds();
+    chords.update(&mut commands, range, |at, label| {
+        (
+            SongScoped,
+            ChordSymbol { at },
+            root.holds(),
+            Text2d::new(label),
+            TextFont {
+                font_size: FontSize::Px(17.),
+                ..default()
+            },
+            TextColor(palette::INK),
+            bevy::sprite::Anchor::BOTTOM_LEFT,
+            Transform::from_xyz(0., CHORD_Y, HEAD_Z),
+            Visibility::Hidden,
+        )
+    });
+    dynamics.update(&mut commands, range, |at, label| {
+        (
+            SongScoped,
+            DynamicMark { at },
+            root.holds(),
+            Text2d::new(label),
+            TextFont {
+                font_size: FontSize::Px(15.),
+                ..default()
+            },
+            TextColor(palette::INK),
+            bevy::sprite::Anchor::CENTER_LEFT,
+            Transform::from_xyz(0., DYNAMIC_Y, HEAD_Z),
+            Visibility::Hidden,
+        )
+    });
 }
 
 fn move_dynamics(
-    transport: Res<Transport>,
+    display: Res<VisualClock>,
     mut marks: Query<(&DynamicMark, &mut Transform, &mut Visibility)>,
 ) {
-    let now = transport.time;
+    let now = display.time;
     marks
         .iter_mut()
         .for_each(|(mark, mut transform, mut visibility)| {
@@ -567,10 +617,10 @@ fn move_dynamics(
 }
 
 fn move_chords(
-    transport: Res<Transport>,
+    display: Res<VisualClock>,
     mut symbols: Query<(&ChordSymbol, &mut Transform, &mut Visibility)>,
 ) {
-    let now = transport.time;
+    let now = display.time;
     symbols
         .iter_mut()
         .for_each(|(chord, mut transform, mut visibility)| {
@@ -587,7 +637,7 @@ fn move_chords(
 
 fn find_beams(song: Res<ActiveSong>, mut found: ResMut<SongBeams>) {
     let song = &song.0;
-    let groups: Vec<BeamGroup> = [Hand::Right, Hand::Left]
+    let mut groups: Vec<BeamGroup> = [Hand::Right, Hand::Left]
         .into_iter()
         .flat_map(|hand| {
             beams(song, hand).into_iter().map(move |notes| {
@@ -609,6 +659,19 @@ fn find_beams(song: Res<ActiveSong>, mut found: ResMut<SongBeams>) {
             })
         })
         .collect();
+    groups.sort_by(|a, b| {
+        song.note(a.notes[0])
+            .start
+            .0
+            .total_cmp(&song.note(b.notes[0]).start.0)
+    });
+    found.last = groups
+        .iter()
+        .scan(f32::NEG_INFINITY, |latest, g| {
+            *latest = latest.max(song.note(*g.notes.last().expect("beam has notes")).start.0);
+            Some(Seconds(*latest))
+        })
+        .collect();
     found.member = groups
         .iter()
         .enumerate()
@@ -621,120 +684,128 @@ fn find_beams(song: Res<ActiveSong>, mut found: ResMut<SongBeams>) {
 /// gently sloped beam that clears every notehead.
 fn draw_beams(
     mut gizmos: Gizmos<NotationGizmos>,
-    transport: Res<Transport>,
+    display: Res<VisualClock>,
     song: Res<ActiveSong>,
     found: Res<SongBeams>,
     view: Res<View>,
 ) {
     let drop = view.placement().drop();
     let song = &song.0;
-    let now = transport.time;
-    found.groups.iter().for_each(|group| {
-        // One entry per event: (stem x, outermost head y in stem direction).
-        let dir = match group.direction {
-            StemDirection::Up => 1.0,
-            StemDirection::Down => -1.0,
-        };
-        let mut events: Vec<(f32, f32)> = Vec::new();
-        group.notes.iter().for_each(|id| {
-            let note = song.note(*id);
-            let x = staff::x(note.start - now);
-            let stem_x = x + dir * (HEAD_HALF_SIZE.x - 0.8);
-            let y = staff::y(group.clef, head_position(song, note).1) + drop;
-            match events.last_mut() {
-                Some(last) if (last.0 - stem_x).abs() < 0.5 => {
-                    // Chords: the stem starts from the far head.
-                    last.1 = if dir > 0.0 {
-                        last.1.min(y)
-                    } else {
-                        last.1.max(y)
-                    };
+    let now = display.time;
+    let (left, right) = visible_window(now);
+    let first = found.last.partition_point(|end| end.0 < left.0 - 0.1);
+    found.groups[first..]
+        .iter()
+        .take_while(|g| song.note(g.notes[0]).start.0 <= right.0 + 0.1)
+        .for_each(|group| {
+            // One entry per event: (stem x, outermost head y in stem direction).
+            let dir = match group.direction {
+                StemDirection::Up => 1.0,
+                StemDirection::Down => -1.0,
+            };
+            let mut events: Vec<(f32, f32)> = Vec::new();
+            group.notes.iter().for_each(|id| {
+                let note = song.note(*id);
+                let x = staff::x(note.start - now);
+                let stem_x = x + dir * (HEAD_HALF_SIZE.x - 0.8);
+                let y = staff::y(group.clef, head_position(song, note).1) + drop;
+                match events.last_mut() {
+                    Some(last) if (last.0 - stem_x).abs() < 0.5 => {
+                        // Chords: the stem starts from the far head.
+                        last.1 = if dir > 0.0 {
+                            last.1.min(y)
+                        } else {
+                            last.1.max(y)
+                        };
+                    }
+                    _ => events.push((stem_x, y)),
                 }
-                _ => events.push((stem_x, y)),
+            });
+            let (Some(first), Some(last)) = (events.first().copied(), events.last().copied())
+            else {
+                return;
+            };
+            if !events.iter().any(|(x, _)| staff::is_visible(*x)) {
+                return;
+            }
+            // Natural tips, then a slope limited to MAX_BEAM_SLOPE...
+            let tip = |y: f32| y + dir * STEM_LENGTH;
+            let rise = (tip(last.1) - tip(first.1)).clamp(-MAX_BEAM_SLOPE, MAX_BEAM_SLOPE);
+            let span = (last.0 - first.0).max(1.0);
+            let line = |x: f32, offset: f32| tip(first.1) + offset + rise * (x - first.0) / span;
+            // ...shifted so every stem is at least MIN_BEAMED_STEM long.
+            let offset = events
+                .iter()
+                .map(|(x, y)| {
+                    let length = (line(*x, 0.0) - y) * dir;
+                    (MIN_BEAMED_STEM - length).max(0.0) * dir
+                })
+                .fold(0.0_f32, |a, b| if dir > 0.0 { a.max(b) } else { a.min(b) });
+            let visible = |x: f32| x.clamp(staff::CLEF_AREA_RIGHT, layout::RIGHT);
+            events
+                .iter()
+                .filter(|(x, _)| staff::is_visible(*x))
+                .for_each(|(x, y)| {
+                    gizmos.line_2d(
+                        Vec2::new(*x, *y),
+                        Vec2::new(*x, line(*x, offset)),
+                        palette::INK,
+                    );
+                });
+            let (from, to) = (visible(first.0), visible(last.0));
+            if to > from {
+                let steps = (BEAM_THICKNESS * 2.0) as usize;
+                (0..=steps).for_each(|i| {
+                    let t = -dir * BEAM_THICKNESS * i as f32 / steps as f32;
+                    gizmos.line_2d(
+                        Vec2::new(from, line(from, offset) + t),
+                        Vec2::new(to, line(to, offset) + t),
+                        palette::INK,
+                    );
+                });
             }
         });
-        let (Some(first), Some(last)) = (events.first().copied(), events.last().copied()) else {
-            return;
-        };
-        if !events.iter().any(|(x, _)| staff::is_visible(*x)) {
-            return;
-        }
-        // Natural tips, then a slope limited to MAX_BEAM_SLOPE...
-        let tip = |y: f32| y + dir * STEM_LENGTH;
-        let rise = (tip(last.1) - tip(first.1)).clamp(-MAX_BEAM_SLOPE, MAX_BEAM_SLOPE);
-        let span = (last.0 - first.0).max(1.0);
-        let line = |x: f32, offset: f32| tip(first.1) + offset + rise * (x - first.0) / span;
-        // ...shifted so every stem is at least MIN_BEAMED_STEM long.
-        let offset = events
-            .iter()
-            .map(|(x, y)| {
-                let length = (line(*x, 0.0) - y) * dir;
-                (MIN_BEAMED_STEM - length).max(0.0) * dir
-            })
-            .fold(0.0_f32, |a, b| if dir > 0.0 { a.max(b) } else { a.min(b) });
-        let visible = |x: f32| x.clamp(staff::CLEF_AREA_RIGHT, layout::RIGHT);
-        events
-            .iter()
-            .filter(|(x, _)| staff::is_visible(*x))
-            .for_each(|(x, y)| {
-                gizmos.line_2d(
-                    Vec2::new(*x, *y),
-                    Vec2::new(*x, line(*x, offset)),
-                    palette::INK,
-                );
-            });
-        let (from, to) = (visible(first.0), visible(last.0));
-        if to > from {
-            let steps = (BEAM_THICKNESS * 2.0) as usize;
-            (0..=steps).for_each(|i| {
-                let t = -dir * BEAM_THICKNESS * i as f32 / steps as f32;
-                gizmos.line_2d(
-                    Vec2::new(from, line(from, offset) + t),
-                    Vec2::new(to, line(to, offset) + t),
-                    palette::INK,
-                );
-            });
-        }
-    });
 }
 
 fn draw_rests(
     mut gizmos: Gizmos<ClefGizmos>,
-    transport: Res<Transport>,
+    display: Res<VisualClock>,
     found: Res<SongRests>,
     view: Res<View>,
 ) {
     let drop = view.placement().drop();
-    let now = transport.time;
-    found.0.iter().for_each(|(clef, rest)| {
-        // Whole-bar rests sit in the middle of their bar; others where they start.
-        let at = match rest.shape {
-            RestShape::WholeBar => rest.start + Seconds(rest.duration.0 / 2.0),
-            RestShape::Half | RestShape::Quarter | RestShape::Eighth => rest.start,
-        };
-        let x = staff::x(at - now);
-        if staff::is_visible(x) {
-            glyphs::draw_rest(
-                &mut gizmos,
-                rest.shape,
-                x,
-                staff::bottom_line(*clef) + drop,
-                palette::INK,
-            );
-        }
-    });
+    let now = display.time;
+    let (left, right) = visible_window(now);
+    let first = found.0.partition_point(|(_, r)| rest_time(r) < left);
+    found.0[first..]
+        .iter()
+        .take_while(|(_, r)| rest_time(r) <= right)
+        .for_each(|(clef, rest)| {
+            // Whole-bar rests sit in the middle of their bar; others where they start.
+            let at = rest_time(rest);
+            let x = staff::x(at - now);
+            if staff::is_visible(x) {
+                glyphs::draw_rest(
+                    &mut gizmos,
+                    rest.shape,
+                    x,
+                    staff::bottom_line(*clef) + drop,
+                    palette::INK,
+                );
+            }
+        });
 }
 
 /// Ledger lines, stems, flags and accidentals for visible notes.
 fn draw_note_marks(
     mut gizmos: Gizmos<NotationGizmos>,
-    transport: Res<Transport>,
+    display: Res<VisualClock>,
     song: Res<ActiveSong>,
     beams: Res<SongBeams>,
     view: Res<View>,
 ) {
     let drop = view.placement().drop();
-    let now = transport.time;
+    let now = display.time;
     let (from, to) = visible_window(now);
     let song = &song.0;
     let notes = song.notes();

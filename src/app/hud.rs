@@ -292,7 +292,11 @@ fn update_info(
         section.looping().map_or_else(String::new, |looping| {
             let first = looping.region.first_bar(&song.0);
             let last = first + looping.region.bars(&song.0) - 1;
-            let mut line = format!("Looping bars {first}-{last} · pass {}", looping.passes + 1);
+            let mut line = if looping.partial {
+                format!("Looping bars {first}-{last} · warm-up")
+            } else {
+                format!("Looping bars {first}-{last} · pass {}", looping.passes + 1)
+            };
             if transport.mode().is_scored() {
                 if looping.is_lesson() {
                     line.push_str(" · Daily lesson · aim for all Perfect");

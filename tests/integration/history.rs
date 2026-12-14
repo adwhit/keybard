@@ -124,3 +124,26 @@ fn daily_review_is_specific_to_tempo_mode_and_hands() {
     assert_eq!(rows.len(), 1);
     assert_eq!((rows[0].bar, rows[0].judged, rows[0].perfect), (0, 3, true));
 }
+
+#[test]
+fn regression_trained_and_manually_selected_speeds_share_history() {
+    let mut db = History::open(std::path::Path::new(":memory:")).unwrap();
+    let song = piece();
+    let trained = (0..10).fold(0.7, |speed, _| {
+        keybard::practice::trainer_speed(speed, true)
+    });
+    for speed in [Speed::new(1.2), Speed::new(trained)] {
+        let mut p = Performance::new(&song);
+        p.set_focus(Some(LoopRegion {
+            start: Seconds(0.),
+            end: song.duration(),
+        }));
+        for note in song.notes() {
+            p.press(&song, note.pitch, note.start, speed);
+        }
+        db.record(&Take::capture(&song, &p, PlayMode::Play, speed, 0).unwrap())
+            .unwrap();
+    }
+    assert_eq!(db.recent(1).unwrap()[0].previous_accuracy, Some(1.));
+    assert_eq!(db.mastery(song.id()).unwrap().len(), 1);
+}

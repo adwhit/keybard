@@ -88,6 +88,11 @@ impl SampleAnchor {
             + (f64::from(time.0) - f64::from(self.time.0)) * RATE / f64::from(self.speed.get())
     }
 
+    /// Signed mixer lead relative to the current score anchor.
+    pub fn drift_ms(&self, time: Seconds, sample: u64) -> f64 {
+        (sample as f64 - self.position(time)) * 1000. / RATE
+    }
+
     /// Ignore ordinary buffer jitter. Re-anchor on device drift or a Wait stop.
     pub fn observe(&mut self, time: Seconds, sample: u64) {
         if (self.position(time) - sample as f64).abs() > RATE * 0.025 {
@@ -112,6 +117,25 @@ impl<I: Iterator<Item = f32>> Iterator for CountSamples<I> {
     }
 }
 
+/// Deadline errors at first sample consumption. Only the mixer writes.
+#[derive(Default)]
+pub struct AttackStats {
+    count: AtomicU64,
+    last: AtomicU64,
+    maximum: AtomicU64,
+}
+
+impl AttackStats {
+    /// Number of starts, latest and largest lateness in samples.
+    pub fn snapshot(&self) -> (u64, u64, u64) {
+        (
+            self.count.load(Ordering::Acquire),
+            self.last.load(Ordering::Relaxed),
+            self.maximum.load(Ordering::Relaxed),
+        )
+    }
+}
+
 /// An invalidated plan silences pending attacks. A voice already sounding
 /// continues its natural release without polling the clock.
 pub struct Scheduled<I> {
@@ -119,14 +143,21 @@ pub struct Scheduled<I> {
     clock: Arc<AtomicU64>,
     start: u64,
     active: Option<Arc<AtomicBool>>,
+    metrics: Option<Arc<AttackStats>>,
 }
 impl<I> Scheduled<I> {
+    pub fn with_metrics(mut self, metrics: Arc<AttackStats>) -> Self {
+        self.metrics = Some(metrics);
+        self
+    }
+
     pub fn new(source: I, clock: Arc<AtomicU64>, start: u64, active: Arc<AtomicBool>) -> Self {
         Self {
             source,
             clock,
             start,
             active: Some(active),
+            metrics: None,
         }
     }
 }
@@ -137,10 +168,19 @@ impl<I: Iterator<Item = f32>> Iterator for Scheduled<I> {
             if !active.load(Ordering::Relaxed) {
                 return None;
             }
-            if self.clock.load(Ordering::Relaxed) < self.start {
+            let now = self.clock.load(Ordering::Relaxed);
+            if now < self.start {
                 return Some(0.);
             }
             self.active = None;
+            let first = self.source.next()?;
+            if let Some(stats) = &self.metrics {
+                let late = now - self.start;
+                stats.last.store(late, Ordering::Relaxed);
+                stats.maximum.fetch_max(late, Ordering::Relaxed);
+                stats.count.fetch_add(1, Ordering::Release);
+            }
+            return Some(first);
         }
         self.source.next()
     }

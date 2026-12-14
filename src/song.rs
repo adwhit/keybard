@@ -178,6 +178,8 @@ pub struct Song {
     grid: Option<Grid>,
     /// Sorted by start time, then pitch.
     notes: Vec<Note>,
+    /// Longest release in each block, and across all blocks so far.
+    releases: Vec<(f32, f32)>,
     /// Recommended finger for each note, parallel to `notes`.
     fingers: Vec<Finger>,
     /// Whether each note moves the hand to a new position.
@@ -186,6 +188,7 @@ pub struct Song {
 }
 
 impl Song {
+    const BLOCK: usize = 128;
     pub fn new(title: impl Into<String>, tempo: Tempo, notes: Vec<Note>) -> Result<Self, Error> {
         Self::from_score(title, tempo, notes, None)
     }
@@ -215,6 +218,17 @@ impl Song {
             title: title.into(),
             tempo,
             grid,
+            releases: notes
+                .chunks(Self::BLOCK)
+                .scan(f32::NEG_INFINITY, |prefix, chunk| {
+                    let latest = chunk
+                        .iter()
+                        .map(|n| n.end().0)
+                        .fold(f32::NEG_INFINITY, f32::max);
+                    *prefix = prefix.max(latest);
+                    Some((latest, *prefix))
+                })
+                .collect(),
             notes,
             fingers,
             shifts,
@@ -228,6 +242,26 @@ impl Song {
 
     pub fn notes(&self) -> &[Note] {
         &self.notes
+    }
+
+    /// Includes held notes that started before the requested interval.
+    pub fn overlapping(&self, from: Seconds, to: Seconds) -> impl Iterator<Item = (NoteId, &Note)> {
+        let first = self
+            .releases
+            .partition_point(|&(_, prefix)| prefix < from.0);
+        let stop = self.notes.partition_point(|n| n.start <= to);
+        let start = (first * Self::BLOCK).min(stop);
+        self.notes[start..stop]
+            .chunks(Self::BLOCK)
+            .enumerate()
+            .filter(move |(i, _)| self.releases[first + i].0 >= from.0)
+            .flat_map(move |(i, chunk)| {
+                chunk
+                    .iter()
+                    .enumerate()
+                    .map(move |(j, n)| (NoteId(start + i * Self::BLOCK + j), n))
+            })
+            .filter(move |(_, n)| n.end() >= from)
     }
 
     pub fn note(&self, id: NoteId) -> &Note {

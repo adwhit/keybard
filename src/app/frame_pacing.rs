@@ -1,4 +1,4 @@
-//! Moves the app's clock on by whole display refreshes (see
+//! Moves the visual clock on by whole display refreshes (see
 //! [`keybard_clock::pacing`]), so the falling notes glide instead of judder. Only
 //! the window needs it: headless and offscreen runs step a fixed time.
 //!
@@ -30,10 +30,11 @@ pub fn plugin(app: &mut App) {
 
 /// When this frame's systems began, and how far apart it came from the last.
 #[derive(Resource, Debug, Default)]
-struct FrameStart {
-    at: Option<Instant>,
+pub(super) struct FrameStart {
+    pub at: Option<Instant>,
     raw: Duration,
     step: Duration,
+    interval: Duration,
 }
 
 /// How often the window's screen is asked its refresh rate.
@@ -79,8 +80,7 @@ fn read_refresh(
     }
 }
 
-/// Time how long since the last frame really was, and step the clock by the
-/// paced amount instead.
+/// Time how long since the last frame really was, and reserve the paced step for drawing.
 fn pace(
     mut strategy: ResMut<TimeUpdateStrategy>,
     mut pacer: Local<FramePacer>,
@@ -97,7 +97,8 @@ fn pace(
     let step = raw.map_or(Duration::ZERO, |raw| pacer.step(raw));
     start.raw = raw.unwrap_or_default();
     start.step = step;
-    *strategy = TimeUpdateStrategy::ManualDuration(step);
+    start.interval = pacer.interval();
+    *strategy = TimeUpdateStrategy::ManualDuration(start.raw);
 }
 
 fn ms(d: Duration) -> f32 {
@@ -113,4 +114,29 @@ fn measure(start: Res<FrameStart>) {
             "frame"
         );
     }
+}
+
+#[derive(Resource, Default)]
+pub(super) struct VisualClock {
+    pub time: crate::song::Seconds,
+    projection: keybard_clock::pacing::Projection,
+}
+
+pub(super) fn project(
+    transport: Res<super::Transport>,
+    frame: Option<Res<FrameStart>>,
+    mut display: ResMut<VisualClock>,
+) {
+    display.time = if let Some(frame) = frame {
+        display.projection.project(
+            transport.frame_start,
+            transport.time,
+            transport.speed,
+            frame.raw,
+            frame.step,
+            frame.interval,
+        )
+    } else {
+        transport.time
+    };
 }

@@ -323,6 +323,7 @@ fn playlist_harness(mode: PlayMode) -> Harness {
 mod book;
 mod challenge;
 mod drill;
+mod frame_cost;
 mod just_play;
 mod menu;
 mod pause;
