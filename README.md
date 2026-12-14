@@ -331,8 +331,10 @@ Every note gets a recommended finger (1 = thumb ... 5 = pinky), computed for
 the tune by `src/fingering.rs`. It runs a dynamic programme over each hand's
 notes and chords, using a simple ergonomics model: one finger per white key,
 thumb-under and finger-over-thumb crossings at a cost (cheapest with the
-middle finger), no other crossings, the same finger on a repeated note, and
-thumbs and pinkies kept off black keys. After a held note or a rest the hand
+middle finger, or with the index when it crosses onto a black key above a
+thumb on white), no other crossings, the same finger on a repeated note, and
+thumbs and pinkies kept off black keys, the thumb most of all between white
+keys other fingers play. After a held note or a rest the hand
 may lift and resettle for a small cost, so one phrase doesn't bend the
 fingering of the one before. It works on any MIDI file.
 

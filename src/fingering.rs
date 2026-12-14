@@ -11,7 +11,12 @@
 //!   any other crossing is heavily penalised;
 //! * moving to a new note with the same finger costs a lot, repeating a note
 //!   with the same finger costs nothing;
-//! * thumbs (and to a lesser degree pinkies) prefer white keys;
+//! * thumbs (and to a lesser degree pinkies) prefer white keys, and a thumb
+//!   reaching in to a black key between notes other fingers play on white
+//!   keys costs more again;
+//! * a crossing is easiest with the thumb on a white key and the finger
+//!   crossing it on a black one: the black key sits higher and further in,
+//!   out of the thumb's way;
 //! * after a held note or a rest the hand has time to lift and resettle, so
 //!   moving it costs only a little. The next phrase then can't bend the
 //!   fingering of the one before to suit itself.
@@ -92,6 +97,10 @@ const SAME_FINGER_MOVE: f32 = 8.0;
 const FINGER_SWAP_ON_REPEAT: f32 = 2.0;
 const FORBIDDEN_CROSSING: f32 = 20.0;
 const THUMB_ON_BLACK: f32 = 1.0;
+/// The thumb moving onto a black key from a white key another finger
+/// played (or off one onto a white key for another finger): the whole hand
+/// has to push in towards the fallboard and come back out.
+const THUMB_REACHES_IN: f32 = 2.0;
 const PINKY_ON_BLACK: f32 = 0.5;
 /// Seconds from one chord to the next that give the hand time to lift and
 /// resettle anywhere.
@@ -136,6 +145,40 @@ fn key_cost(key: Key, finger: Finger) -> f32 {
     }
 }
 
+/// The extra cost of the thumb reaching in to a black key between white
+/// keys other fingers play, counted on the way in and on the way out.
+fn reach_cost(from: Key, f: Finger, to: Key, g: Finger) -> f32 {
+    let colours = (from.pitch.key_color(), to.pitch.key_color());
+    let onto = g == Finger::Thumb && f != Finger::Thumb;
+    let off = f == Finger::Thumb && g != Finger::Thumb;
+    match colours {
+        (KeyColor::White, KeyColor::Black) if onto => THUMB_REACHES_IN,
+        (KeyColor::Black, KeyColor::White) if off => THUMB_REACHES_IN,
+        _ => 0.0,
+    }
+}
+
+/// Cost of a crossing with the thumb on a white key and the finger on a
+/// black one. The black key sits above the thumb, so the index, the
+/// nearest finger, crosses most easily.
+fn crossing_onto_black_cost(finger: Finger) -> f32 {
+    match finger {
+        Finger::Thumb => FORBIDDEN_CROSSING,
+        Finger::Index => 1.0,
+        Finger::Middle => 1.2,
+        Finger::Ring => 1.7,
+        Finger::Pinky => 5.0,
+    }
+}
+
+/// A crossing between the thumb on `thumb` and `finger` on `other`.
+fn crossing(thumb: Key, other: Key, finger: Finger) -> f32 {
+    match (thumb.pitch.key_color(), other.pitch.key_color()) {
+        (KeyColor::White, KeyColor::Black) => crossing_onto_black_cost(finger),
+        _ => crossing_cost(finger),
+    }
+}
+
 /// Cost of playing `to` with `g` right after `from` with `f`.
 fn move_cost(from: Key, f: Finger, to: Key, g: Finger) -> f32 {
     if from.pitch == to.pitch {
@@ -144,17 +187,19 @@ fn move_cost(from: Key, f: Finger, to: Key, g: Finger) -> f32 {
     let dx = to.x - from.x;
     let df = g.index() - f.index();
     let stretch = |want: i32| (dx.abs() - want).abs() as f32;
-    match (dx.signum(), df.signum()) {
-        (_, 0) => SAME_FINGER_MOVE + dx.abs() as f32,
-        // A sharp and its natural share a diatonic step.
-        (0, _) => df.abs() as f32 * 0.5,
-        (1, 1) | (-1, -1) => stretch(df.abs()),
-        // Going up with a lower finger: only the thumb can pass under.
-        (1, -1) if g == Finger::Thumb => crossing_cost(f) + stretch(1),
-        // Going down with a higher finger: only over the thumb.
-        (-1, 1) if f == Finger::Thumb => crossing_cost(g) + stretch(1),
-        _ => FORBIDDEN_CROSSING,
-    }
+    let reach = reach_cost(from, f, to, g);
+    reach
+        + match (dx.signum(), df.signum()) {
+            (_, 0) => SAME_FINGER_MOVE + dx.abs() as f32,
+            // A sharp and its natural share a diatonic step.
+            (0, _) => df.abs() as f32 * 0.5,
+            (1, 1) | (-1, -1) => stretch(df.abs()),
+            // Going up with a lower finger: only the thumb can pass under.
+            (1, -1) if g == Finger::Thumb => crossing(to, from, f) + stretch(1),
+            // Going down with a higher finger: only over the thumb.
+            (-1, 1) if f == Finger::Thumb => crossing(from, to, g) + stretch(1),
+            _ => FORBIDDEN_CROSSING,
+        }
 }
 
 /// Every way to give `k` notes (sorted by `x`) strictly increasing fingers.

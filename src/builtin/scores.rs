@@ -108,8 +108,9 @@ pub(super) const FUR_ELISE: Score = Score {
 
 /// The opening phrase twice, as written: the first time it stops on A, the
 /// second time it comes home to G. The repeat is fingered as the first
-/// time; the closing A B A G F# G sits a finger higher, so F# takes the
-/// thumb.
+/// time; the closing A B A G F# G stays put, 2 3 2 1, with the index
+/// crossing over the thumb to the F# (no thumb on the black key) and the
+/// thumb back on G.
 pub(super) const MINUET: Score = Score {
     difficulty: Difficulty::of(6),
     title: "Minuet in G (Petzold), simplified",
@@ -125,7 +126,7 @@ pub(super) const MINUET: Score = Score {
         D5@5 G4@1/0.5 A4@2/0.5 B4@3/0.5 C5@4/0.5 | D5@5 G4@1 G4@1 |
         E5@3 C5@1/0.5 D5@2/0.5 E5@3/0.5 F#5@4/0.5 | G5@5 G4@1 G4@1 |
         C5@4 D5@5/0.5 C5@4/0.5 B4@3/0.5 A4@2/0.5 | B4@3 C5@4/0.5 B4@3/0.5 A4@2/0.5 G4@1/0.5 |
-        A4@3 B4@4/0.5 A4@3/0.5 G4@2/0.5 F#4@1/0.5 | G4@2/3 |
+        A4@2 B4@3/0.5 A4@2/0.5 G4@1/0.5 F#4@2/0.5 | G4@1/3 |
     ",
     left: "
         !mf

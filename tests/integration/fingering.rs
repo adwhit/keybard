@@ -38,6 +38,29 @@ fn fingers_cross_over_the_thumb_coming_down() {
 }
 
 #[test]
+fn a_finger_crosses_over_the_thumb_onto_a_black_key() {
+    // The Minuet in G's close: B C B A G (thumb on G), then A B A G F# G.
+    // The index crosses over the thumb onto the F#; the thumb on F# would
+    // mean the hand shifting down a key mid-phrase and the thumb reaching
+    // in between two white keys. (The last G can go either way.)
+    let close = fingers(
+        "B4@3 C5/0.5 B4/0.5 A4/0.5 G4/0.5 A4 B4/0.5 A4/0.5 G4/0.5 F#4/0.5 G4/3",
+        Hand::Right,
+    );
+    assert_eq!(close[..10], [3, 4, 3, 2, 1, 2, 3, 2, 1, 2]);
+}
+
+#[test]
+fn the_thumb_still_takes_a_black_key_in_a_black_key_run() {
+    // Crossing onto black keys is easier, but a scale on the black keys
+    // still runs 1 2 3, thumb under, 1 2: no crossing on every note.
+    assert_eq!(
+        fingers("C#4 D#4 F#4 G#4 A#4", Hand::Right),
+        vec![1, 2, 3, 4, 5]
+    );
+}
+
+#[test]
 fn a_held_note_lets_the_hand_reposition_for_what_comes_next() {
     // The scale should come down 5 4 3 2 1 3 2 1, back to the thumb on C,
     // rather than ending 4 3 2 to set up the black keys that follow. The
@@ -275,13 +298,14 @@ fn textbook_fingerings_in_the_builtin_songs() {
     let elise = written(BuiltinSong::FurElise, Hand::Right);
     assert_eq!(fingers_of(&elise[..9]), [5, 4, 5, 4, 5, 2, 4, 3, 1]);
     // Minuet in G, bars 5-8: 4 5 4 3 2 | 3 4 3 2 1 | 2 1 2 3 1 | 2, and the
-    // repeat's ending a finger higher: 3 4 3 2 1 | 2.
+    // repeat's ending 2 3 2 1 2 | 1: the index crosses over the thumb to
+    // the F#, rather than the hand shifting to put the thumb on it.
     let minuet = written(BuiltinSong::Minuet, Hand::Right);
     assert_eq!(
         fingers_of(&minuet[16..32]),
         [4, 5, 4, 3, 2, 3, 4, 3, 2, 1, 2, 1, 2, 3, 1, 2]
     );
-    assert_eq!(fingers_of(&minuet[minuet.len() - 6..]), [3, 4, 3, 2, 1, 2]);
+    assert_eq!(fingers_of(&minuet[minuet.len() - 6..]), [2, 3, 2, 1, 2, 1]);
     assert_eq!(
         minuet[..26],
         minuet[32..58],
