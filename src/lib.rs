@@ -22,6 +22,7 @@ pub mod lesson;
 pub mod midi_file;
 pub mod midi_port;
 pub mod music;
+pub mod musicxml;
 pub mod notation;
 pub mod performance;
 pub mod practice;

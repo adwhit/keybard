@@ -64,10 +64,11 @@ struct Cli {
     /// Analyse isolated trigger (left) and response (right) pairs in a stereo WAV.
     #[arg(long, exclusive = true, value_name = "WAV")]
     latency: Option<PathBuf>,
-    /// A Standard MIDI File (.mid) to play. Overrides --song.
+    /// A MIDI or MusicXML score (.mid, .midi, .musicxml, .xml, .mxl). Overrides --song.
+    #[arg(value_name = "SCORE")]
     midi: Option<PathBuf>,
-    /// Append playable MIDI files from a folder and its subfolders.
-    #[arg(long, value_name = "DIR")]
+    /// Append MIDI and MusicXML scores from a folder and its subfolders.
+    #[arg(long, visible_alias = "score-dir", value_name = "DIR")]
     midi_dir: Option<PathBuf>,
     /// Print track numbers, names, playable pitch ranges and note counts, then exit.
     #[arg(long, requires = "midi")]
@@ -78,8 +79,8 @@ struct Cli {
     /// Include General MIDI drums on channel 10 as piano notes.
     #[arg(long, requires = "midi")]
     include_drums: bool,
-    /// Built-in song to play when no MIDI file is given. Skips the start
-    /// screen, as do a MIDI file, --mode, --loop and --autopilot.
+    /// Built-in song to play when no score file is given. Skips the start
+    /// screen, as do a score file, --mode, --loop and --autopilot.
     #[arg(long, value_enum)]
     song: Option<BuiltinSong>,
     /// Play a generated study. Page Up/Down also steps through the other studies.
@@ -211,6 +212,12 @@ fn main() -> ExitCode {
         }
         ports.iter().for_each(|name| println!("{name}"));
         return ExitCode::SUCCESS;
+    }
+    if cli.midi.as_deref().is_some_and(keybard::musicxml::supports)
+        && (cli.list_tracks || cli.tracks.is_some() || cli.include_drums)
+    {
+        eprintln!("keybard: --list-tracks, --tracks and --include-drums require a MIDI file");
+        return ExitCode::FAILURE;
     }
     if cli.list_tracks
         && let Some(path) = &cli.midi
@@ -366,7 +373,7 @@ fn main() -> ExitCode {
     let mut playlist = Playlist::new(entries, selected);
     if let Some(dir) = cli.midi_dir {
         if !dir.is_dir() {
-            eprintln!("keybard: invalid MIDI directory {}", dir.display());
+            eprintln!("keybard: invalid score directory {}", dir.display());
             return ExitCode::FAILURE;
         }
         playlist.add_folder(dir.canonicalize().unwrap_or(dir));

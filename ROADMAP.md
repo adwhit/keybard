@@ -24,6 +24,7 @@ or an external decision. Only mark work complete when verified.
 - [x] Add duration feedback and sympathetic resonance.
 - [x] Add piano presets and optional sampled playback with user-supplied samples. Test limiting, voice retirement and attack timing in software.
 - [ ] Measure end-to-end latency on physical MIDI and audio devices, including sampled playback.
+- [x] Import partwise MusicXML and compressed MXL scores through the library, file drops and CLI.
 - [x] Add local MIDI import, drag and drop, folder scanning, track preview, track and hand mapping and percussion exclusion.
 - [x] Persist the library, search, favourites, recent songs, difficulty estimates and per-song settings. Verify player-specific choices and disconnected file recovery.
 - [x] Store completed scored runs and loop passes with per-note judgements in SQLite through Diesel. Include speed-specific passage mastery, settings snapshots, newly earned achievements and a recent history report. Keep live player settings and unlocks in their existing profile files.

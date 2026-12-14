@@ -72,9 +72,11 @@ midly = { version = "0.5.3", default-features = false, features = ["std"] }
 # Rasterises assets/icon.svg (shapes only: no text, fonts or images).
 resvg = { version = "0.50.0", default-features = false }
 rodio = { version = "0.22.2", default-features = false, features = ["playback", "tracing"] }
+roxmltree = "0.21"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tracing = "0.1.44"
+zip = { version = "4", default-features = false, features = ["deflate"] }
 
 # Bevy is very slow unoptimised; optimise dependencies but not our crate.
 [profile.dev.package."*"]

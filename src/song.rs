@@ -268,6 +268,14 @@ impl Song {
         &self.notes[id.0]
     }
 
+    /// Preserve explicitly written trailing rests in imported scores.
+    pub(crate) fn with_written_end(mut self, end: Seconds) -> Self {
+        if end > self.duration {
+            self.duration = end;
+        }
+        self
+    }
+
     /// Use a known key when the score provides one.
     pub(crate) fn with_key(mut self, key: KeySignature) -> Self {
         self.key = key;

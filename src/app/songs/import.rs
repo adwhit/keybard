@@ -16,7 +16,7 @@ fn scan(mut pending: Vec<PathBuf>) -> Batch {
     let mut files = BTreeSet::new();
     while let Some(path) = pending.pop() {
         let Ok(kind) = path.symlink_metadata().map(|m| m.file_type()) else {
-            warn!(?path, "cannot inspect MIDI path");
+            warn!(?path, "cannot inspect score path");
             continue;
         };
         if kind.is_dir() {
@@ -24,12 +24,13 @@ fn scan(mut pending: Vec<PathBuf>) -> Batch {
                 Ok(entries) => {
                     pending.extend(entries.filter_map(|entry| entry.ok().map(|e| e.path())))
                 }
-                Err(error) => warn!(?path, %error, "cannot read MIDI folder"),
+                Err(error) => warn!(?path, %error, "cannot read score folder"),
             }
         } else if kind.is_file()
-            && path.extension().is_some_and(|ext| {
-                ext.eq_ignore_ascii_case("mid") || ext.eq_ignore_ascii_case("midi")
-            })
+            && (crate::musicxml::supports(&path)
+                || path.extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("mid") || ext.eq_ignore_ascii_case("midi")
+                }))
         {
             files.insert(path.canonicalize().unwrap_or(path));
         }
@@ -48,7 +49,7 @@ fn scan(mut pending: Vec<PathBuf>) -> Batch {
                     },
                 )),
                 Err(error) => {
-                    warn!(?source, %error, "skipping unplayable MIDI file");
+                    warn!(?source, %error, "skipping unplayable score file");
                     None
                 }
             }
@@ -94,7 +95,7 @@ pub(super) fn receive(
             let batch = scan(paths);
             let files = Playlist::new(batch.iter().map(|(source, _)| source.clone()).collect(), 0);
             if let Err(error) = files.remember_files(&saves) {
-                warn!(%error,"could not save imported MIDI paths");
+                warn!(%error,"could not save imported score paths");
             }
             batch
         }));

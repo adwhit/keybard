@@ -37,6 +37,10 @@ calibrate *ARGS:
 play *ARGS:
     cargo run --release -- {{ARGS}}
 
+# Open a MusicXML or MIDI score, including paths with spaces
+play-score FILE *ARGS:
+    cargo run --release -- {{quote(FILE)}} {{ARGS}}
+
 # Play a MIDI file in the window
 play-midi FILE *ARGS:
     cargo run --release -- {{quote(FILE)}} {{ARGS}}

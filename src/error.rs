@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("invalid MusicXML score: {0}")]
+    MusicXml(String),
     #[error("MIDI note {0} is out of range (0..=127)")]
     InvalidMidiNote(u8),
     #[error("octave {0} is out of the MIDI range")]

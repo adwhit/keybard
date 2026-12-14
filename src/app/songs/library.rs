@@ -1,4 +1,4 @@
-//! Local references to MIDI files shared by players on this installation.
+//! Local references to score files shared by players on this installation.
 //! Keep unavailable entries on disk so reconnecting a drive restores them.
 use super::{Playlist, SongSource};
 use crate::midi_file::{Import, Percussion};

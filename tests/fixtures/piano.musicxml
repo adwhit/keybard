@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+<work><work-title>Study &amp; Air</work-title></work>
+<part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
+<part id="P1"><measure number="1">
+<attributes><divisions>2</divisions><key><fifths>-1</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><staves>2</staves></attributes>
+<direction><direction-type><dynamics><p/></dynamics></direction-type><sound tempo="120"/></direction>
+<note><pitch><step>B</step><alter>-1</alter><octave>3</octave></pitch><duration>2</duration><staff>1</staff><notations><technical><fingering>2</fingering></technical></notations></note>
+<note><chord/><pitch><step>D</step><octave>4</octave></pitch><duration>2</duration><staff>1</staff></note>
+<note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><tie type="start"/><staff>1</staff></note>
+<backup><duration>4</duration></backup>
+<note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><staff>2</staff></note>
+</measure><measure number="2">
+<attributes><divisions>4</divisions><time><beats>3</beats><beat-type>8</beat-type></time></attributes>
+<sound tempo="60"/>
+<note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration><tie type="stop"/><staff>1</staff></note>
+<note><rest/><duration>4</duration></note>
+</measure></part></score-partwise>

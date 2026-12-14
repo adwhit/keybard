@@ -38,6 +38,7 @@ impl SongSource {
         match self {
             Self::Builtin(b) => b.load(),
             Self::Study(study) => study.load(),
+            Self::File(path, _) if crate::musicxml::supports(path) => crate::musicxml::load(path),
             Self::File(path, import) => import.load(path),
         }
     }

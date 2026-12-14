@@ -22,6 +22,7 @@ mod layout;
 mod midi_file;
 mod midi_port;
 mod music;
+mod musicxml;
 mod notation;
 mod performance;
 mod practice;

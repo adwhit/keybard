@@ -28,6 +28,7 @@ just run                           # open the start screen (release build)
 just play --song twinkle           # straight into a song, Play mode
 just play --song twinkle --mode wait
 just play-midi path/to/song.mid
+just play-score "path/to/piano score.mxl" --mode wait
 just history                       # latest 20 scored attempts for this player
 just tracks path/to/song.mid       # list track numbers, notes, drums and ranges
 just play-midi path/to/song.mid --tracks 2:right --mode listen
@@ -43,7 +44,7 @@ just listen twinkle                # render the song to target/twinkle.wav
 settings panel beside the song list, then **Play** (or press Enter) to play it
 yourself, or **Listen** to hear it play itself first. **Just play** skips the
 song and names the chords you play (see below). Escape during a song comes back to it, and Escape
-there quits. Giving a song, MIDI file, `--mode`, `--loop` or `--autopilot` on
+there quits. Giving a song, score file, `--mode`, `--loop` or `--autopilot` on
 the command line goes straight into the song (`--start-screen` opens the start
 screen anyway). Everything can be driven with the mouse: the results card has
 **Play again**, **Listen**, **Drill weakest bars**, **Start screen** and **Settings**
@@ -267,16 +268,39 @@ Alberti figure, and add little runs where the tune holds and an ending.
 Every bar of a built-in score must add up to the time signature, or it won't
 load (a slip in one bar would shift everything after it).
 
-Drop a MIDI file or folder onto the window to add songs to the library.
+Drop a MIDI file, MusicXML score or folder onto the window to add songs to the library.
 The background scan includes subfolders, sorts by path and skips symlinks,
-unplayable files and extensions other than `.mid` and `.midi`. The start
+unplayable files and extensions other than `.mid`, `.midi`, `.musicxml`, `.xml` and `.mxl`. The start
 screen selects the first imported song. During a take, imports join the
-song list without switching songs. Use `--midi-dir DIR` to scan at startup.
+song list without switching songs. Use `--score-dir DIR` or `--midi-dir DIR` to scan at startup.
 Keybard saves absolute paths, track assignments and percussion choices in
 `library.tsv` in the data directory shared by local players. Keep the original
 files in place. Missing files reappear on the next launch after reconnecting
 a drive. A score marked `~` estimates difficulty from notes per second, pitch
 range, hand use and simultaneous attacks.
+
+### MusicXML
+
+Export a piano score in **partwise MusicXML** from your notation editor.
+Open it with `just play-score score.musicxml` or drag it into the window.
+Compressed `.mxl` files open directly. To try the included example, run
+`just play-score tests/fixtures/piano.musicxml --mode listen`.
+
+Keybard assigns the upper staff to the right hand and the lower staff to
+the left. For two separate parts, the first plays right and the second
+left. A single staff defaults to the right hand unless it opens in bass
+clef. Written finger numbers guide the usual fingering engine. Chords,
+multiple voices, rests, pitch alterations, the opening key signature,
+basic dynamics, tempo and meter changes, simple repeats and numbered
+endings feed the practice score. Tied notes use one sustained attack.
+
+The staff is redrawn from the resulting timings. Layout, slurs, pedal
+marks, articulation and grace notes are omitted. Use UTF-8 and export
+one piano part or two hand parts. Timewise scores, nested repeats,
+microtones and files over 32 MiB compressed or expanded are unsupported.
+Track selection and percussion flags apply only to MIDI.
+
+### MIDI files
 
 Keybard reads Standard MIDI Files with metrical timing. Channel 10 percussion
 is excluded by default. Pass `--include-drums` with a file to play it as piano
